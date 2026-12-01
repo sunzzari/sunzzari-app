@@ -195,7 +195,9 @@ final class HomeListsModel: ObservableObject {
             let id: String
             switch list {
             case .restaurants:
-                id = try await NotionService.shared.createRestaurantOnShortlist(name: name, neighborhood: tag)
+                // Restaurants are added only through AddRestaurantView, which saves
+                // through the travel map server's gate (Location + Address required).
+                return
             case .activities:
                 id = try await NotionService.shared.createActivityOnShortlist(name: name)
             case .movies:

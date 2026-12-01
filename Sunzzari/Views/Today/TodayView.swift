@@ -295,8 +295,17 @@ struct TodayView: View {
             CycleView()
         }
         .sheet(item: $addTarget) { list in
-            HomeChecklistAddView(list: list) { name, chips in
-                await lists.add(title: name, chips: chips, to: list)
+            if list == .restaurants {
+                // The Restaurants card is LA only, so its quick add starts the
+                // full form on LA and Bookmarked: the server will not save a
+                // restaurant without an address (Elisa, 2026-10-08: "Block the add").
+                AddRestaurantView(location: "LA", bookmarked: true) {
+                    await lists.load(force: true)
+                }
+            } else {
+                HomeChecklistAddView(list: list) { name, chips in
+                    await lists.add(title: name, chips: chips, to: list)
+                }
             }
         }
         .sheet(isPresented: $showBookmarksConnect) {

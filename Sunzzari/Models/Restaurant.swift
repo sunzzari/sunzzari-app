@@ -38,7 +38,8 @@ extension Restaurant {
         "Denver", "East Bay", "Hong Kong", "Joshua Tree", "Koh Samui",
         "LA", "LA / OC", "LA / SF", "Marin", "Maui", "Napa", "NYC",
         "OC", "OC / San Diego", "Paris", "San Diego", "SF", "SF / LA",
-        "SF / Marin", "SF / Napa", "Singapore", "Vancouver"
+        "SF / Marin", "SF / Napa", "Singapore", "Vancouver", "Tuscany", "Burgundy",
+        "Sardinia", "Liguria", "Park City", "Shanghai", "Chengdu", "Vienna", "Tokyo", "Mexico City"
     ]
 
     static let goodForOptions: [String] = [

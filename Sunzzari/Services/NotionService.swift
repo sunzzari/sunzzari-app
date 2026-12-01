@@ -365,33 +365,12 @@ final class NotionService: @unchecked Sendable {
     /// Returns the new page ID, so the address and pin can then be saved through
     /// the travel map server (`AroundTownService.saveLocation`).
     @discardableResult
-    func createRestaurant(_ r: Restaurant) async throws -> String {
-        try await createPageReturningID(body: restaurantPayload(r))
-    }
-
     /// Saves every editable field of an existing restaurant in one request,
     /// except its address and pin: those are saved by the travel map server so
     /// the phone and the website place a restaurant the same way.
     func updateRestaurant(_ r: Restaurant) async throws {
         try await updatePage(id: r.id, body: ["properties": restaurantProperties(r)])
         invalidateRestaurants()
-    }
-
-    /// Minimal add from the Home checklist: name only, flagged onto the shortlist.
-    /// Returns the page ID so the new row can be checked off without a refetch.
-    func createRestaurantOnShortlist(name: String, neighborhood: String? = nil) async throws -> String {
-        var props: [String: Any] = [
-            "Name":           titleProp(name),
-            "Been There?":    ["checkbox": false],
-            "Thinking About": ["checkbox": true]
-        ]
-        if let neighborhood, !neighborhood.isEmpty { props["Neighborhood"] = richTextProp(neighborhood) }
-        let id = try await createPageReturningID(body: [
-            "parent": ["database_id": Constants.Notion.restaurantsDBID],
-            "properties": props
-        ])
-        restaurantsCache = nil
-        return id
     }
 
     // MARK: - Wines
@@ -1292,13 +1271,6 @@ final class NotionService: @unchecked Sendable {
                 "Notes":    richTextProp(entry.notes)
             ]
         ]
-    }
-
-    private func restaurantPayload(_ r: Restaurant) -> [String: Any] {
-        var props = restaurantProperties(r)
-        if r.location.isEmpty { props.removeValue(forKey: "Location") }
-        if r.preference == nil { props.removeValue(forKey: "Preference") }
-        return ["parent": ["database_id": Constants.Notion.restaurantsDBID], "properties": props]
     }
 
     /// Every editable restaurant property. An empty Location or Preference is an

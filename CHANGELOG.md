@@ -2,6 +2,18 @@
 
 Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 2026-11-30
+
+### Every new restaurant gets an address and a pin
+
+Elisa, 2026-10-07: "anytime a restaurnt is added to the guide location, address, lattitude should ALWAYS be added"; 2026-10-08: "Block the add".
+
+- Add Restaurant now saves through the travel map server, the same gate the website and the Claude and Gemini add skills use. Save stays off until there is a Name, a Location and an Address.
+- If the address does not pin, a new "Map link" field takes a pasted Google or Apple Maps link and the pin is read from it.
+- The Home "Restaurants to try" + opens the full form on LA with Bookmarked on, instead of saving a name with no address.
+- The Restaurants screen shows how many restaurants need an address and how many wait on review.
+- Location picker gains the 10 options added in Notion since (Tuscany through Mexico City).
+
 ## 2026-11-22
 
 ### Recipe Bookmarks card reads Elisa's own recipe app again

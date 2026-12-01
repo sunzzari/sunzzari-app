@@ -228,6 +228,49 @@ final class AroundTownService: @unchecked Sendable {
         return (answer.matches, answer.note)
     }
 
+    /// Adds a restaurant through the server's one add gate (`POST /api/places`),
+    /// the same route the website and Claude's and Gemini's add skills use. The
+    /// server refuses a restaurant with no Location or Address (Elisa,
+    /// 2026-10-08: "Block the add") and pins the address inside its area.
+    /// `pin` is a tapped lookup match; `mapLink` a pasted Google or Apple Maps
+    /// link, used only when there is no tapped match. Returns the new page ID
+    /// and whether it landed on the map.
+    func createRestaurant(_ r: Restaurant, pin: CLLocationCoordinate2D?, mapLink: String) async throws -> (id: String, placed: Bool) {
+        var request = URLRequest(url: URL(string: "\(Self.base)/api/places")!)
+        request.httpMethod = "POST"
+        var body: [String: Any] = [
+            "kind": "restaurant", "name": r.name, "location": r.location, "address": r.address,
+            "neighborhood": r.neighborhood, "beenThere": r.beenThere, "thinkingAbout": r.thinkingAbout,
+            "goodFor": r.goodFor, "topDishes": r.topDishes, "comments": r.comments
+        ]
+        if let preference = r.preference { body["preference"] = preference.rawValue }
+        if let pin {
+            body["lat"] = pin.latitude
+            body["lng"] = pin.longitude
+        } else if !mapLink.isEmpty {
+            body["mapLink"] = mapLink
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let data = try await send(request)
+        guard let answer = try? JSONDecoder().decode(CreateAnswer.self, from: data) else { throw ServiceError.badAnswer }
+        return (answer.id, answer.location?.placed ?? false)
+    }
+
+    private struct CreateAnswer: Decodable {
+        let id: String
+        let location: SaveAnswer.Location?
+    }
+
+    /// How many Restaurant Guide rows are missing an address or pin, and how
+    /// many wait on her review, from the server's one definition
+    /// (`/api/places/incomplete`, the same count the address sweeper uses).
+    func incompleteCounts() async throws -> (missing: Int, toVerify: Int) {
+        let data = try await send(URLRequest(url: URL(string: "\(Self.base)/api/places/incomplete")!))
+        struct Counts: Decodable { let missing: Int; let toVerify: Int }
+        guard let c = try? JSONDecoder().decode(Counts.self, from: data) else { throw ServiceError.badAnswer }
+        return (c.missing, c.toVerify)
+    }
+
     /// Saves a place's address and pin. `pin` is the tapped match's spot; with
     /// none, the server pins the typed address itself or saves it unpinned.
     /// Returns whether the place ended up on the map.

@@ -3,12 +3,28 @@ import CoreLocation
 
 struct AddRestaurantView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var name: String
     @State private var beenThere = false
-    @State private var thinkingAbout = false
+    @State private var thinkingAbout: Bool
     @State private var preference: Restaurant.Preference? = nil
-    @State private var location = ""
-    @State private var neighborhood = ""
+    @State private var location: String
+    @State private var neighborhood: String
+    @State private var mapLink = ""
+    /// Called after a save the server confirmed, so a caller (the Home card) can refresh.
+    private let onSaved: (() async -> Void)?
+
+    /// Every field can start filled: the Home card's quick add opens this form
+    /// with the name it typed, LA and Bookmarked on, so a quick add gets an
+    /// address like any other (Elisa, 2026-10-07: "location, address, lattitude
+    /// should ALWAYS be added").
+    init(name: String = "", neighborhood: String = "", location: String = "", bookmarked: Bool = false,
+         onSaved: (() async -> Void)? = nil) {
+        _name = State(initialValue: name)
+        _neighborhood = State(initialValue: neighborhood)
+        _location = State(initialValue: location)
+        _thinkingAbout = State(initialValue: bookmarked)
+        self.onSaved = onSaved
+    }
     @State private var selectedGoodFor: Set<String> = []
     @State private var topDishes = ""
     @State private var comments = ""
@@ -130,6 +146,19 @@ struct AddRestaurantView: View {
                             }
                         }
 
+                        if pin == nil && !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            formField(label: "Map link (if it doesn't pin)", icon: "link") {
+                                TextField("Paste a Google or Apple Maps link", text: $mapLink)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .keyboardType(.URL)
+                                    .padding()
+                                    .background(Color.sunSurface)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    .foregroundStyle(Color.sunText)
+                            }
+                        }
+
                         formField(label: "Good For", icon: "tag") {
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                                 ForEach(Restaurant.goodForOptions, id: \.self) { tag in
@@ -178,6 +207,12 @@ struct AddRestaurantView: View {
                                 .foregroundStyle(Color.sunText)
                         }
 
+                        if !canSave && !name.isEmpty {
+                            Text("Add a Location and an Address to save.")
+                                .font(.system(.caption, design: .serif))
+                                .foregroundStyle(Color.sunSecondary)
+                        }
+
                         if let errorMessage {
                             Text(errorMessage).font(.system(.caption, design: .serif)).foregroundStyle(.red)
                         }
@@ -190,11 +225,11 @@ struct AddRestaurantView: View {
                             }
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(name.isEmpty ? Color.sunSurface : Color.sunAccent)
-                            .foregroundStyle(name.isEmpty ? Color.sunSecondary : Color.sunBackground)
+                            .background(canSave ? Color.sunAccent : Color.sunSurface)
+                            .foregroundStyle(canSave ? Color.sunBackground : Color.sunSecondary)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
-                        .disabled(name.isEmpty || isSaving)
+                        .disabled(!canSave || isSaving)
                     }
                     .padding(20)
                 }
@@ -300,6 +335,13 @@ struct AddRestaurantView: View {
         }
     }
 
+    private var canSave: Bool {
+        let filled = { (v: String) in !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return filled(name) && filled(location) && filled(address)
+    }
+
+    /// One save, through the travel map server's add gate: the row, its
+    /// address and its pin land together or not at all.
     private func save() async {
         isSaving = true
         errorMessage = nil
@@ -307,7 +349,7 @@ struct AddRestaurantView: View {
         do {
             let r = Restaurant(
                 id:           UUID().uuidString,
-                name:         name,
+                name:         name.trimmingCharacters(in: .whitespacesAndNewlines),
                 beenThere:    beenThere,
                 thinkingAbout: beenThere ? false : thinkingAbout,
                 preference:   beenThere ? preference : nil,
@@ -318,15 +360,11 @@ struct AddRestaurantView: View {
                 comments:     comments,
                 address:      address.trimmingCharacters(in: .whitespacesAndNewlines)
             )
-            let pageID = try await NotionService.shared.createRestaurant(r)
-            // Address and pin are saved by the travel map server. The place is
-            // already in Notion, so a failure here costs only the pin: it shows
-            // under "no map location", where Find it can place it.
-            if !r.address.isEmpty {
-                try? await AroundTownService.shared.saveLocation(pageID: pageID, address: r.address, pin: pin)
-            }
+            _ = try await AroundTownService.shared.createRestaurant(
+                r, pin: pin, mapLink: mapLink.trimmingCharacters(in: .whitespacesAndNewlines))
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             NotionService.shared.invalidateRestaurants()
+            await onSaved?()
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
