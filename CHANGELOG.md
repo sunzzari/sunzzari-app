@@ -2,6 +2,21 @@
 
 Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 2026-12-25
+
+### Home Screen widget: our dinosaurs by time of day
+
+Elisa, 2026-12-24: "can you make cathy a widget that uses our dinosaur images and animates them based on the time of day".
+
+- New Large widget, "Our dinosaurs". It shows one drawing with a live clock and a greeting, and changes 7 times a day: morning, midday, afternoon, coming home, dinner, evening, night. Weekdays and weekends show different drawings.
+- At each change the scene moves for about 2 seconds (steam, candlelight, stars, snow). A tap adds hearts. iOS does not allow constant motion.
+- Which drawing shows when is set in Notion, in the Sunzzari Dinosaurs gallery: Time of Day, Widget Days, Widget Motion. The app reads the gallery each time it starts and hands the list to the widget, so a change in Notion shows after the app is next opened.
+- The widget holds no key and no drawings. It downloads the next few pictures and keeps them, so it also works offline.
+- Extra large size on iPhones with iOS 27: the drawing with the 6 home page boops under it. A tap sends the boop from the app in the background, and the tile shows "Sent", "Try again" or "Open Sunzzari first".
+- A tall drawing can be cut higher up: `top 0.1` in Widget Motion starts the square a tenth of the way down.
+- Needs iOS 18. The app itself still runs on 17.6.
+- Release needs the App Group `group.com.sunzzari.Sunzzari` and the id `com.sunzzari.Sunzzari.DinoWidget` in Apple's developer account, or the cloud build fails at Archive.
+
 ## 2026-11-30
 
 ### Every new restaurant gets an address and a pin

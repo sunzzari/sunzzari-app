@@ -1,16 +1,6 @@
 import SwiftUI
 import UIKit
 
-// 6 one-tap boops elevated from BoopView presets (user-selected 2026-04-19)
-private let homeBoops: [String] = [
-    "HUMMINGBIRD NEEDS A BRANCH 🌿",
-    "Coming to rub your butt 🍑",
-    "poop 💩",
-    "🤘",
-    "Miss you! 🦕",
-    "Come cuddle me 🫶",
-]
-
 struct TodayView: View {
     // Memory = strict date-match (month/day hits); Nudge = strict Tier-3 year-only pick
     @State private var memoryEntries: [BestOfEntry] = []
@@ -368,7 +358,7 @@ struct TodayView: View {
             columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
             spacing: 10
         ) {
-            ForEach(homeBoops, id: \.self) { preset in
+            ForEach(HomeBoops.all, id: \.self) { preset in
                 boopTile(preset)
             }
         }

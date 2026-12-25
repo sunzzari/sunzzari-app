@@ -6,8 +6,37 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		D1A05A1030A1000000D1A050 /* DinoWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D1A05A0230A1000000D1A050 /* DinoWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D1A05A0B30A1000000D1A050 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D708B07A2F6337D900AC7EFD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D1A05A0930A1000000D1A050;
+			remoteInfo = DinoWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		D1A05A0C30A1000000D1A050 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D1A05A1030A1000000D1A050 /* DinoWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		D708B0822F6337D900AC7EFD /* Sunzzari.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sunzzari.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D1A05A0230A1000000D1A050 /* DinoWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DinoWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -17,6 +46,13 @@
 				Info.plist,
 			);
 			target = D708B0812F6337D900AC7EFD /* Sunzzari */;
+		};
+		D1A05A0330A1000000D1A050 /* Exceptions for "DinoWidget" folder in "DinoWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = D1A05A0930A1000000D1A050 /* DinoWidget */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -29,10 +65,30 @@
 			path = Sunzzari;
 			sourceTree = "<group>";
 		};
+		D1A05A0430A1000000D1A050 /* DinoWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				D1A05A0330A1000000D1A050 /* Exceptions for "DinoWidget" folder in "DinoWidget" target */,
+			);
+			path = DinoWidget;
+			sourceTree = "<group>";
+		};
+		D1A05A0530A1000000D1A050 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		D708B07F2F6337D900AC7EFD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1A05A0630A1000000D1A050 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -46,6 +102,8 @@
 			isa = PBXGroup;
 			children = (
 				D708B0842F6337D900AC7EFD /* Sunzzari */,
+				D1A05A0430A1000000D1A050 /* DinoWidget */,
+				D1A05A0530A1000000D1A050 /* Shared */,
 				D708B0832F6337D900AC7EFD /* Products */,
 			);
 			sourceTree = "<group>";
@@ -54,6 +112,7 @@
 			isa = PBXGroup;
 			children = (
 				D708B0822F6337D900AC7EFD /* Sunzzari.app */,
+				D1A05A0230A1000000D1A050 /* DinoWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -68,13 +127,16 @@
 				D708B07E2F6337D900AC7EFD /* Sources */,
 				D708B07F2F6337D900AC7EFD /* Frameworks */,
 				D708B0802F6337D900AC7EFD /* Resources */,
+				D1A05A0C30A1000000D1A050 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				D1A05A0A30A1000000D1A050 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				D708B0842F6337D900AC7EFD /* Sunzzari */,
+				D1A05A0530A1000000D1A050 /* Shared */,
 			);
 			name = Sunzzari;
 			packageProductDependencies = (
@@ -82,6 +144,29 @@
 			productName = Sunzzari;
 			productReference = D708B0822F6337D900AC7EFD /* Sunzzari.app */;
 			productType = "com.apple.product-type.application";
+		};
+		D1A05A0930A1000000D1A050 /* DinoWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D1A05A0D30A1000000D1A050 /* Build configuration list for PBXNativeTarget "DinoWidget" */;
+			buildPhases = (
+				D1A05A0830A1000000D1A050 /* Sources */,
+				D1A05A0630A1000000D1A050 /* Frameworks */,
+				D1A05A0730A1000000D1A050 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				D1A05A0430A1000000D1A050 /* DinoWidget */,
+				D1A05A0530A1000000D1A050 /* Shared */,
+			);
+			name = DinoWidget;
+			packageProductDependencies = (
+			);
+			productName = DinoWidget;
+			productReference = D1A05A0230A1000000D1A050 /* DinoWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -95,6 +180,9 @@
 				TargetAttributes = {
 					D708B0812F6337D900AC7EFD = {
 						CreatedOnToolsVersion = 26.3;
+					};
+					D1A05A0930A1000000D1A050 = {
+						CreatedOnToolsVersion = 27.3;
 					};
 				};
 			};
@@ -113,12 +201,20 @@
 			projectRoot = "";
 			targets = (
 				D708B0812F6337D900AC7EFD /* Sunzzari */,
+				D1A05A0930A1000000D1A050 /* DinoWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		D708B0802F6337D900AC7EFD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D1A05A0730A1000000D1A050 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -135,7 +231,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D1A05A0830A1000000D1A050 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D1A05A0A30A1000000D1A050 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D1A05A0930A1000000D1A050 /* DinoWidget */;
+			targetProxy = D1A05A0B30A1000000D1A050 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		D708B08B2F6337DC00AC7EFD /* Debug */ = {
@@ -348,6 +459,56 @@
 			};
 			name = Release;
 		};
+		D1A05A0E30A1000000D1A050 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = DinoWidget/DinoWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = JZ7X8XU5BZ;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DinoWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Sunzzari;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sunzzari.Sunzzari.DinoWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D1A05A0F30A1000000D1A050 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = DinoWidget/DinoWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = JZ7X8XU5BZ;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = DinoWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Sunzzari;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sunzzari.Sunzzari.DinoWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -365,6 +526,15 @@
 			buildConfigurations = (
 				D708B08E2F6337DC00AC7EFD /* Debug */,
 				D708B08F2F6337DC00AC7EFD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D1A05A0D30A1000000D1A050 /* Build configuration list for PBXNativeTarget "DinoWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D1A05A0E30A1000000D1A050 /* Debug */,
+				D1A05A0F30A1000000D1A050 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

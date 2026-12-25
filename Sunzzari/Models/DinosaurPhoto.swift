@@ -7,6 +7,9 @@ struct DinosaurPhoto: Identifiable {
     var dateAdded: Date?
     var isFavorite: Bool
     var tags: [Tag]
+    var timeOfDay: String?
+    var widgetDays: String?
+    var widgetMotion: String?
 
     enum Tag: String, CaseIterable {
         case cute     = "Cute"

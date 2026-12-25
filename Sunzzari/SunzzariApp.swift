@@ -71,6 +71,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         UNUserNotificationCenter.current().delegate = self
         // Register for remote (APNs) push notifications
         UIApplication.shared.registerForRemoteNotifications()
+        Task { _ = try? await NotionService.shared.fetchDinosaurs() }
         Task {
             await NotificationService.shared.requestPermission()
             // Run today's setup first (precise pick + 9am notification)

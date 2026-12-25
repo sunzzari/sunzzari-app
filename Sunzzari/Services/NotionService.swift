@@ -126,6 +126,7 @@ final class NotionService: @unchecked Sendable {
             let photos = parseDinosaurs(from: data)
             dinosaursCache = (photos, Date())
             saveToDisk(data, name: "dinosaurs")
+            DinoWidgetSync.update(photos)
             return photos
         } catch {
             if let diskData = loadFromDisk(name: "dinosaurs") {
@@ -1020,7 +1021,10 @@ final class NotionService: @unchecked Sendable {
                 cloudinaryURL: extractURL(from: props["Cloudinary URL"]),
                 dateAdded:     extractDate(from: props["Date Added"]),
                 isFavorite:    (props["Favorite"] as? [String: Any])?["checkbox"] as? Bool ?? false,
-                tags:          tags
+                tags:          tags,
+                timeOfDay:     extractSelect(from: props["Time of Day"]),
+                widgetDays:    extractSelect(from: props["Widget Days"]),
+                widgetMotion:  extractRichText(from: props["Widget Motion"])
             )
         }
     }
