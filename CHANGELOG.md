@@ -12,6 +12,8 @@ Elisa, 2026-12-27: "ok no clearly this cant be right. markets are confirmed. i g
 - Widget: key line RESERVED (bold), CONFIRMED (regular), ASSIGNED (dim). A Confirmed row is as large as a Reserved one, in regular weight. Assigned names are dimmer than before, so the three read apart. A Confirmed item with no time says "Any time".
 - Trip screen: four switches. Above the map, a Confirmed heading under Reserved. Dots and map pins use the level colour; Confirmed is teal.
 - The one-tap move is unchanged: Shortlisted and Assigned only, never Confirmed, never Reservation Made.
+- Trip screen opens with Reserved, Confirmed and Assigned on; Shortlisted shows only when she turns it on. Elisa, 2026-12-27: "only make the reserved confirmed assigned shortlisted visible by toggle. otherwise default to only show reserved confirmed and assigned".
+- All the switches (levels, types, cities) sit behind one Filter button, each with a tick for on; Reset puts the defaults back. Elisa, 2026-12-27: "like unless i try to filter i dont see all these but if i click a button like "filterE" i can check mark". The widget's shortlisted line still opens the map on Shortlisted only, with the filters showing.
 - Short descriptions no longer stop at an abbreviation: "St. Peter Stiftskulinarium" was cut to "St".
 
 ### Travel: her three lists, Reserved, Assigned, Shortlisted

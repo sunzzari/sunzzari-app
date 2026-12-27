@@ -37,7 +37,14 @@ struct TripTodayView: View {
     /// Which of her three lists the map and the day show. Replaces "Confirmed
     /// only" (2026-09-06): Reserved alone is that view. Elisa, 2026-12-27, "Build
     /// all five", row 3: one filter with three switches.
-    @State private var shownLists: Set<TripList> = Set(TripList.allCases)
+    /// Elisa, 2026-12-27: "only make the reserved confirmed assigned shortlisted visible by toggle.
+    /// otherwise default to only show reserved confirmed and assigned". Shortlisted shows only when
+    /// she turns it on (or taps the widget's shortlisted line).
+    static let defaultLists: Set<TripList> = [.reserved, .confirmed, .assigned]
+    @State private var shownLists: Set<TripList> = TripTodayView.defaultLists
+    /// Elisa, 2026-12-27: "like unless i try to filter i dont see all these but if i click a button
+    /// like "filterE" i can check mark". The switches stay hidden until she taps Filter.
+    @State private var showFilters = false
     @State private var movingID: String?
     @State private var moveError: String?
 
@@ -647,6 +654,39 @@ struct TripTodayView: View {
 
     /// Elisa, 2026-12-27, "Build all five", row 3. Each switch says its state in a
     /// tick and in words for VoiceOver, never by colour alone.
+    /// True when anything differs from the default view.
+    private var filtersChanged: Bool {
+        shownLists != Self.defaultLists || !activeTypes.isEmpty || !activeLegs.isEmpty
+    }
+
+    private var filterButton: some View {
+        HStack(spacing: 12) {
+            if showFilters && filtersChanged {
+                Button("Reset") {
+                    shownLists = Self.defaultLists
+                    activeTypes.removeAll()
+                    activeLegs.removeAll()
+                    mapSelectedID = nil
+                }
+                .font(.system(size: 12, design: .serif))
+                .foregroundStyle(Color.sunSecondary)
+            }
+            Button {
+                showFilters.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: filtersChanged ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(showFilters ? "Done" : (filtersChanged ? "Filter on" : "Filter"))
+                        .font(.system(size: 12, weight: .medium, design: .serif))
+                }
+                .foregroundStyle(Color.sunAccent)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showFilters ? "Hide filters" : (filtersChanged ? "Filters, some on" : "Filters"))
+        }
+    }
+
     private var listSwitches: some View {
         HStack(spacing: 4) {
             ForEach(TripList.allCases, id: \.self) { list in
@@ -843,15 +883,13 @@ struct TripTodayView: View {
                         .font(.system(size: 11, design: .serif))
                         .foregroundStyle(Color.sunAccent)
                 }
-                if !activeTypes.isEmpty {
-                    Button("Clear") { activeTypes.removeAll() }
-                        .font(.system(size: 11, design: .serif))
-                        .foregroundStyle(Color.sunAccent)
-                }
+                filterButton
             }
 
-            listSwitches
-            typeToggles(in: pool)
+            if showFilters {
+                listSwitches
+                typeToggles(in: pool)
+            }
 
             ZStack(alignment: .topTrailing) {
                 TripMKMap(
@@ -925,6 +963,14 @@ struct TripTodayView: View {
 
     /// Only the types actually present on this day get a chip - a Ferry toggle
     /// on a Utah ski weekend is noise.
+    /// A tick per choice; an empty set means every choice is on. Unticking the first one turns
+    /// the rest on explicitly; ticking the last one back returns to "all".
+    static func toggled<T: Hashable>(_ value: T, in active: Set<T>, of all: Set<T>) -> Set<T> {
+        var next = active.isEmpty ? all : active
+        if next.contains(value) { next.remove(value) } else { next.insert(value) }
+        return next == all ? [] : next
+    }
+
     private func typeToggles(in pool: [TripItem]) -> some View {
         let present = TripItem.ItemType.allCases.filter { type in
             pool.contains { $0.type == type }
@@ -935,12 +981,14 @@ struct TripTodayView: View {
                 // filled the row and pushed Restaurant / Hotel / Activity off
                 // the right edge - the toggle she actually reaches for.
                 ForEach(present, id: \.self) { type in
-                    let on = activeTypes.contains(type)
+                    let on = activeTypes.isEmpty || activeTypes.contains(type)
                     Button {
-                        if on { activeTypes.remove(type) } else { activeTypes.insert(type) }
+                        activeTypes = Self.toggled(type, in: activeTypes, of: Set(present))
                         mapSelectedID = nil
                     } label: {
                         HStack(spacing: 4) {
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 10, weight: .semibold))
                             Image(systemName: type.sfSymbol)
                                 .font(.system(size: 10, weight: .semibold))
                             Text(type.rawValue)
@@ -953,15 +1001,21 @@ struct TripTodayView: View {
                         .clipShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(type.rawValue)
+                    .accessibilityValue(on ? "on" : "off")
                 }
                 ForEach(legs, id: \.self) { leg in
-                    let on = activeLegs.contains(leg)
+                    let on = activeLegs.isEmpty || activeLegs.contains(leg)
                     Button {
-                        if on { activeLegs.remove(leg) } else { activeLegs.insert(leg) }
+                        activeLegs = Self.toggled(leg, in: activeLegs, of: Set(legs))
                         mapSelectedID = nil
                     } label: {
-                        Text(leg)
-                            .font(.system(size: 12, weight: .medium, design: .serif))
+                        HStack(spacing: 4) {
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(leg)
+                                .font(.system(size: 12, weight: .medium, design: .serif))
+                        }
                             .foregroundStyle(on ? Color.sunBackground : Color(hex: "#818CF8"))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
@@ -1116,7 +1170,9 @@ struct TripTodayView: View {
         if let index = plans.firstIndex(where: { $0.dateString == tripToday }) { selection = .day(index) }
         // The widget's "N shortlisted in <city>" line opens the map on those places alone;
         // the rest of the widget opens it on all three lists.
-        shownLists = TravelResume.takeShortlisted() ? [.shortlisted] : Set(TripList.allCases)
+        let shortlistedOnly = TravelResume.takeShortlisted()
+        shownLists = shortlistedOnly ? [.shortlisted] : Self.defaultLists
+        showFilters = shortlistedOnly
         mapSelectedID = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             withAnimation(.easeOut(duration: 0.25)) { scrollToMap?() }
