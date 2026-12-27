@@ -184,5 +184,6 @@ struct DinoWidgetLayout: View {
 struct DinoWidgetBundle: WidgetBundle {
     var body: some Widget {
         DinoWidget()
+        TravelWidget()
     }
 }

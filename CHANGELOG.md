@@ -2,6 +2,19 @@
 
 Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 2026-12-27
+
+### Home Screen widget: travel only
+
+Elisa, 2026-12-27: "make a travel only widget for sunzzari app and make it openable to the last state it was used at", then "make sure when i clicke the widget it takes me to the travel map for today".
+
+- New Large widget, "Travel". On a trip it shows the trip, the day and city, the next thing with a clock time, what follows today, and tonight's hotel. Between trips it counts the days to the next one.
+- A tap during a trip opens that trip on today's day and scrolls to the map. Between trips a tap opens the travel screen last used: the trip and the day picked there, or the trip list.
+- The app writes a small list of trips and days to the shared folder each time it loads them, and when it comes to the front. The widget holds no key and works offline. It changes by itself as each planned time passes and at midnight in the trip's time zone.
+- The day's order and "next up" come from the same planner as the trip screen (`TripDayPlanner`, `TripTime`), run in the app. The widget only compares times.
+- Opening a trip any other way still starts on All.
+- Lives in the existing widget extension, so no new id is needed in Apple's developer account.
+
 ## 2026-12-25
 
 ### Home Screen widget: our dinosaurs by time of day

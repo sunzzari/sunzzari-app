@@ -24,6 +24,8 @@ struct TripTodayView: View {
     @State private var items: [TripItem] = []
     @State private var plans: [TripDayPlanner.DayPlan] = []
     @State private var selection: DaySelection = .all
+    @State private var didFirstLoad = false
+    @State private var builtAt = Date()
     @State private var isLoading = true
     @State private var isRefreshing = false
     @State private var isOffline = false
@@ -224,6 +226,7 @@ struct TripTodayView: View {
         .onAppear {
             // Remember this screen so the next launch comes straight back here.
             TravelResume.remember(tripID: trip.id)
+            openTodayMap()
             userLocation = LocationService.shared.lastKnownCoordinate.map {
                 CLLocation(latitude: $0.latitude, longitude: $0.longitude)
             }
@@ -231,6 +234,15 @@ struct TripTodayView: View {
         .onReceive(NotificationCenter.default.publisher(for: .ownLocationDidUpdate)) { _ in
             guard let coord = LocationService.shared.lastKnownCoordinate else { return }
             userLocation = CLLocation(latitude: coord.latitude, longitude: coord.longitude)
+        }
+        .onDisappear { TravelResume.left(trip.id) }
+        .onReceive(NotificationCenter.default.publisher(for: .travelWidgetOpened)) { _ in
+            openTodayMap()
+            // The saved day is only for a screen this launch just built.
+            if Date().timeIntervalSince(builtAt) < 3 { restoreWidgetDay() }
+        }
+        .onChange(of: selection) { _, _ in
+            TravelResume.remember(day: day?.dateString, tripID: trip.id)
         }
     }
 
@@ -950,6 +962,12 @@ struct TripTodayView: View {
             let withCoords = TravelService.shared.applyCachedCoordinates(result.items, tripId: trip.id)
             apply(withCoords, offline: result.isOffline)
             isLoading = false
+            if !didFirstLoad {
+                didFirstLoad = true
+                openTodayMap()
+                restoreWidgetDay()
+                TravelResume.remember(day: day?.dateString, tripID: trip.id)
+            }
 
             // Fresh pins need the network, so they come after the day is already
             // on screen. Without them the day still renders from the last answer.
@@ -959,6 +977,20 @@ struct TripTodayView: View {
             isLoading = false
             if items.isEmpty { loadErrorMessage = "Could not load this trip: \(error.localizedDescription)" }
         }
+    }
+
+    private func openTodayMap() {
+        guard didFirstLoad, TravelResume.takeToday(tripID: trip.id) else { return }
+        if let index = plans.firstIndex(where: { $0.dateString == tripToday }) { selection = .day(index) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            withAnimation(.easeOut(duration: 0.25)) { scrollToMap?() }
+        }
+    }
+
+    private func restoreWidgetDay() {
+        guard didFirstLoad, let saved = TravelResume.dayToRestore(tripID: trip.id),
+              let index = plans.firstIndex(where: { $0.dateString == saved }) else { return }
+        selection = .day(index)
     }
 
     private func apply(_ newItems: [TripItem], offline: Bool) {

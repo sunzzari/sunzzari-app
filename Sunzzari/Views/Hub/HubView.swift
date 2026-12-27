@@ -5,9 +5,11 @@ struct HubView: View {
     /// Set by ContentView at launch to reopen the trip Elisa was last on.
     /// Bound rather than local so clearing it (she taps Back) sticks.
     @Binding var resumeTrip: Trip?
+    @Binding var showTravel: Bool
 
-    init(resumeTrip: Binding<Trip?> = .constant(nil)) {
+    init(resumeTrip: Binding<Trip?> = .constant(nil), showTravel: Binding<Bool> = .constant(false)) {
         _resumeTrip = resumeTrip
+        _showTravel = showTravel
     }
 
     // Four fixed cards laid out NON-lazily. Around Town is here AND on the home
@@ -71,6 +73,9 @@ struct HubView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $resumeTrip) { trip in
                 TripTodayView(trip: trip)
+            }
+            .navigationDestination(isPresented: $showTravel) {
+                TravelView()
             }
         }
     }

@@ -86,6 +86,8 @@ struct TripListView: View {
         .task {
             await loadTrips()
         }
+        .onAppear { TravelResume.rememberList() }
+        .onDisappear { TravelResume.leftList() }
     }
 
     private func featuredCard(_ trip: Trip) -> some View {

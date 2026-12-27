@@ -24,12 +24,15 @@ enum TravelResume {
     static func remember(tripID: String) {
         UserDefaults.standard.set(tripID, forKey: tripKey)
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: seenKey)
+        UserDefaults.standard.set(Screen.trip.rawValue, forKey: screenKey)
+        visible = tripID
     }
 
     /// Called when she deliberately leaves travel, so the app stops resuming it.
     static func forget() {
         UserDefaults.standard.removeObject(forKey: tripKey)
         UserDefaults.standard.removeObject(forKey: seenKey)
+        UserDefaults.standard.set(Screen.list.rawValue, forKey: screenKey)
     }
 
     /// The trip to reopen on launch, or nil.
@@ -59,4 +62,80 @@ enum TravelResume {
     static func cachedTrips() -> [Trip] {
         TravelService.shared.tripsDiskCache() ?? []
     }
+
+    // MARK: - Travel widget
+
+    /// Elisa, 2026-12-27: "make a travel only widget for sunzzari app and make it
+    /// openable to the last state it was used at".
+    /// Elisa, 2026-12-27: "make sure when i clicke the widget it takes me to the
+    /// travel map for today". On a trip, that wins over the last screen.
+    static let widgetURL = TravelWidgetStore.openURL
+
+    enum Screen: String { case list, trip }
+    enum LastState { case list, trip(Trip) }
+
+    private static let screenKey = "sunzzari_travel_last_screen"
+    private static let dayKey = "sunzzari_travel_last_day"
+    private static let listID = "list"
+
+    /// The travel screen in front right now. A tab switch clears it; going to
+    /// the background does not, so a widget tap leaves an open screen alone.
+    static var visible: String?
+    private static var widgetOpenedAt: Date?
+    private static var todayTripID: String?
+
+    static func rememberList() {
+        UserDefaults.standard.set(Screen.list.rawValue, forKey: screenKey)
+        visible = listID
+    }
+
+    static func leftList() { left(listID) }
+
+    static func left(_ id: String) {
+        if visible == id { visible = nil }
+    }
+
+    static func remember(day: String?, tripID: String) {
+        UserDefaults.standard.set("\(tripID)|\(day ?? "")", forKey: dayKey)
+    }
+
+    static func widgetOpened(onTrip trip: Trip?) {
+        widgetOpenedAt = Date()
+        todayTripID = trip?.id
+        NotificationCenter.default.post(name: .travelWidgetOpened, object: nil)
+    }
+
+    /// True once, for the trip screen that should jump to today's map.
+    static func takeToday(tripID: String) -> Bool {
+        guard todayTripID == tripID, let opened = widgetOpenedAt, Date().timeIntervalSince(opened) < 30 else { return false }
+        todayTripID = nil
+        widgetOpenedAt = nil
+        return true
+    }
+
+    /// The day to reopen, once, for a trip screen built right after a widget tap.
+    /// Any other way into a trip keeps opening on All.
+    static func dayToRestore(tripID: String) -> String? {
+        guard let opened = widgetOpenedAt, Date().timeIntervalSince(opened) < 30 else { return nil }
+        widgetOpenedAt = nil
+        let parts = (UserDefaults.standard.string(forKey: dayKey) ?? "").split(separator: "|", maxSplits: 1).map(String.init)
+        guard parts.count == 2, parts[0] == tripID, !parts[1].isEmpty else { return nil }
+        return parts[1]
+    }
+
+    /// Where a widget tap lands: the trip she last had open, whatever its age,
+    /// or the trip list.
+    static func lastState(from trips: [Trip]) -> LastState {
+        guard UserDefaults.standard.string(forKey: screenKey) == Screen.trip.rawValue,
+              let id = UserDefaults.standard.string(forKey: tripKey),
+              let trip = trips.first(where: {
+                  $0.id.replacingOccurrences(of: "-", with: "") == id.replacingOccurrences(of: "-", with: "")
+              })
+        else { return .list }
+        return .trip(trip)
+    }
+}
+
+extension Notification.Name {
+    static let travelWidgetOpened = Notification.Name("sunzzari.travelWidgetOpened")
 }

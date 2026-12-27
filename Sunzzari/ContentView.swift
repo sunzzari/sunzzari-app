@@ -7,6 +7,7 @@ struct ContentView: View {
     // want to go directly to the travel page i was on."
     @AppStorage("sunzzari_last_tab") private var selectedTab = 0
     @State private var resumeTrip: Trip?
+    @State private var showTravel = false
     @State private var showIdentitySetup = false
     @State private var showWeeklyBestOf = false
     @State private var showInbox = false
@@ -33,7 +34,7 @@ struct ContentView: View {
                     }
                     .tag(2)
 
-                HubView(resumeTrip: $resumeTrip)
+                HubView(resumeTrip: $resumeTrip, showTravel: $showTravel)
                     .tabItem {
                         Label("Hub", systemImage: "square.grid.2x2.fill")
                     }
@@ -119,6 +120,7 @@ struct ContentView: View {
             await syncWeeklyBestOfFromDelivered()
             await syncStoriesIntoInbox()
             await syncBadgeFromInbox()
+            await TravelWidgetSync.refresh()
         }
         .task {
             // Reopen the trip screen she was last on. Reads the on-disk trip
@@ -128,6 +130,9 @@ struct ContentView: View {
                 selectedTab = 3          // Hub owns the travel navigation stack
                 resumeTrip = trip
             }
+        }
+        .onOpenURL { url in
+            if url == TravelResume.widgetURL { openTravelFromWidget() }
         }
         .onChange(of: resumeTrip) { previous, current in
             // She popped back out of the resumed screen: stop reopening it, so
@@ -143,7 +148,27 @@ struct ContentView: View {
                     await syncStoriesIntoInbox()
                     await DailySetupService.shared.runDailySetup()
                     await syncBadgeFromInbox()
+                    await TravelWidgetSync.refresh()
                 }
+            }
+        }
+    }
+
+    private func openTravelFromWidget() {
+        let live = TravelResume.cachedTrips().first(where: \.isLiveToday)
+        TravelResume.widgetOpened(onTrip: live)
+        selectedTab = 3
+        Task {
+            // The Hub's top screen needs a moment to appear and report itself.
+            try? await Task.sleep(for: .milliseconds(400))
+            if let live {
+                if TravelResume.visible != live.id { resumeTrip = live }
+                return
+            }
+            guard TravelResume.visible == nil, resumeTrip == nil, !showTravel else { return }
+            switch TravelResume.lastState(from: TravelResume.cachedTrips()) {
+            case .trip(let trip): resumeTrip = trip
+            case .list: showTravel = true
             }
         }
     }

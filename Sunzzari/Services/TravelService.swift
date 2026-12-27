@@ -92,6 +92,7 @@ final class TravelService: @unchecked Sendable {
             let trips = parseTrips(from: data)
             tripsCache = (trips, Date())
             saveToDisk(data, name: "trips")
+            TravelWidgetSync.update(trips: trips)
             return (trips, false)
         } catch {
             if let diskData = loadFromDisk(name: "trips") {
@@ -123,6 +124,7 @@ final class TravelService: @unchecked Sendable {
             let items = parseItems(from: data, tripId: tripId)
             itemsCache[tripId] = (items, Date())
             saveToDisk(data, name: "items_\(normalized)")
+            TravelWidgetSync.update(items: items, tripID: tripId)
             return (items, false)
         } catch {
             if let diskData = loadFromDisk(name: "items_\(normalized)") {
