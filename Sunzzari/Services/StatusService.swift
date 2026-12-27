@@ -71,33 +71,7 @@ final class StatusService: @unchecked Sendable {
     /// Send an APNs push to the partner's device via the Vercel backend.
     /// Fetches the partner's DeviceToken from Notion, then POSTs to the push endpoint.
     func sendPush(title: String, body: String) async {
-        let partnerPageID = AppIdentity.isBranch
-            ? Constants.Status.hummingbirdPageID
-            : Constants.Status.branchPageID
-
-        guard let token = await fetchDeviceToken(pageID: partnerPageID), !token.isEmpty else { return }
-        guard let url = URL(string: Constants.Status.pushEndpoint) else { return }
-
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(Constants.Status.pushSecret, forHTTPHeaderField: "X-Sunzzari-Secret")
-        let payload: [String: String] = ["title": title, "body": body, "deviceToken": token]
-        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
-        _ = try? await URLSession.shared.data(for: req)
-    }
-
-    private func fetchDeviceToken(pageID: String) async -> String? {
-        guard let url = URL(string: "\(notionBase)/pages/\(pageID)") else { return nil }
-        var req = URLRequest(url: url)
-        req.httpMethod = "GET"
-        notionHeaders.forEach { req.setValue($1, forHTTPHeaderField: $0) }
-        guard let (data, _) = try? await URLSession.shared.data(for: req),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let props = json["properties"] as? [String: Any],
-              let rtArr = (props["DeviceToken"] as? [String: Any])?["rich_text"] as? [[String: Any]]
-        else { return nil }
-        return rtArr.compactMap { $0["plain_text"] as? String }.joined().nilIfEmpty
+        await PushSender.send(title: title, body: body)
     }
 
     // MARK: - Shared Today pick (Today tab unification)

@@ -54,6 +54,15 @@
 			);
 			target = D1A05A0930A1000000D1A050 /* DinoWidget */;
 		};
+		D1A05A1130A1000000D1A050 /* Exceptions for "Sunzzari" folder in "DinoWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Config/AppIdentity.swift,
+				Config/Constants.swift,
+				Config/Secrets.swift,
+			);
+			target = D1A05A0930A1000000D1A050 /* DinoWidget */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -61,6 +70,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				D708B1422F6458C800AC7EFD /* Exceptions for "Sunzzari" folder in "Sunzzari" target */,
+				D1A05A1130A1000000D1A050 /* Exceptions for "Sunzzari" folder in "DinoWidget" target */,
 			);
 			path = Sunzzari;
 			sourceTree = "<group>";

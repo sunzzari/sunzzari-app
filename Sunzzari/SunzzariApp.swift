@@ -68,6 +68,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         UITabBar.appearance().standardAppearance    = tabAppearance
         UITabBar.appearance().scrollEdgeAppearance  = tabAppearance
 
+        AppIdentity.shareWithWidget()
+        BoopSender.shareDeviceTag()
         UNUserNotificationCenter.current().delegate = self
         // Register for remote (APNs) push notifications
         UIApplication.shared.registerForRemoteNotifications()

@@ -4,6 +4,15 @@ Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md]
 
 ## 2026-12-27
 
+### Widget boops send from the widget itself
+
+Elisa, 2026-12-27: "the boops are not working for miracles or sunzzari on the widgets only".
+
+- A boop tapped on the dinosaur widget did nothing on a real phone. The tap asked iOS to start the app in the background and send it from there, and on a phone that did not happen. It did work in the simulator.
+- The widget now sends the boop and the push itself. The app's own boop buttons use the same code (`Shared/BoopSender.swift`), so there is one copy of the send.
+- The widget reads who you are from the shared folder. After this update, open Sunzzari once; until then a tile answers "Open Sunzzari first".
+- `Constants.swift`, `Secrets.swift` and `AppIdentity.swift` now also build into the widget. A widget tap gives the boop 10 seconds and the push 8.
+
 ### Home Screen widget: travel only
 
 Elisa, 2026-12-27: "make a travel only widget for sunzzari app and make it openable to the last state it was used at", then "make sure when i clicke the widget it takes me to the travel map for today".

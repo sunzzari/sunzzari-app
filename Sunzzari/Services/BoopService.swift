@@ -2,10 +2,6 @@ import Foundation
 import UIKit
 import UserNotifications
 
-enum BoopError: Error {
-    case sendFailed
-}
-
 private struct NtfyEvent: Codable {
     let id: String
     let event: String
@@ -18,33 +14,14 @@ final class BoopService: @unchecked Sendable {
     static let shared = BoopService()
     private init() {}
 
-    private let baseURL = "https://ntfy.sh"
+    private let baseURL = BoopSender.server
     private let topic = Constants.Boop.topic
     private let lastCheckKey = "sunzzari_boop_last_check"
-
-    /// Stable 6-char device tag used to filter out own sent messages
-    private var deviceTag: String {
-        let raw = UIDevice.current.identifierForVendor?.uuidString
-            .replacingOccurrences(of: "-", with: "").lowercased() ?? "unknown"
-        return String(raw.prefix(6))
-    }
 
     // MARK: - Send
 
     func send(message: String) async throws {
-        guard let url = URL(string: "\(baseURL)/\(topic)") else { return }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("Boop! 💛", forHTTPHeaderField: "X-Title")
-        req.setValue("high", forHTTPHeaderField: "X-Priority")
-        req.setValue("boop,\(deviceTag)", forHTTPHeaderField: "X-Tags")
-        req.httpBody = message.data(using: .utf8)
-        let (_, resp) = try await URLSession.shared.data(for: req)
-        guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
-            throw BoopError.sendFailed
-        }
-        // APNs push for instant delivery (ntfy above is the fallback for polling)
-        await StatusService.shared.sendPush(title: "Boop! 💛", body: message)
+        try await BoopSender.send(message)
     }
 
     // MARK: - Receive (foreground polling)
@@ -66,6 +43,7 @@ final class BoopService: @unchecked Sendable {
             .components(separatedBy: "\n")
             .filter { !$0.isEmpty } ?? []
 
+        let deviceTag = BoopSender.deviceTag
         for line in lines {
             guard
                 let lineData = line.data(using: .utf8),
