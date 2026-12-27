@@ -157,15 +157,17 @@ struct ContentView: View {
     private func openTravelFromWidget() {
         let live = TravelResume.cachedTrips().first(where: \.isLiveToday)
         TravelResume.widgetOpened(onTrip: live)
+        // Already on the trip, under Home or Hub: it jumps to today where it is.
+        if let live, TravelResume.visibleID == live.id { return }
         selectedTab = 3
         Task {
             // The Hub's top screen needs a moment to appear and report itself.
             try? await Task.sleep(for: .milliseconds(400))
             if let live {
-                if TravelResume.visible != live.id { resumeTrip = live }
+                if TravelResume.visibleID != live.id { resumeTrip = live }
                 return
             }
-            guard TravelResume.visible == nil, resumeTrip == nil, !showTravel else { return }
+            guard TravelResume.visibleID == nil, resumeTrip == nil, !showTravel else { return }
             switch TravelResume.lastState(from: TravelResume.cachedTrips()) {
             case .trip(let trip): resumeTrip = trip
             case .list: showTravel = true

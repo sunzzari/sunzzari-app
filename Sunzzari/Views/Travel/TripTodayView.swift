@@ -26,6 +26,7 @@ struct TripTodayView: View {
     @State private var selection: DaySelection = .all
     @State private var didFirstLoad = false
     @State private var builtAt = Date()
+    @State private var screenToken = UUID()
     @State private var isLoading = true
     @State private var isRefreshing = false
     @State private var isOffline = false
@@ -226,6 +227,7 @@ struct TripTodayView: View {
         .onAppear {
             // Remember this screen so the next launch comes straight back here.
             TravelResume.remember(tripID: trip.id)
+            TravelResume.appeared(screenToken, id: trip.id)
             openTodayMap()
             userLocation = LocationService.shared.lastKnownCoordinate.map {
                 CLLocation(latitude: $0.latitude, longitude: $0.longitude)
@@ -235,7 +237,7 @@ struct TripTodayView: View {
             guard let coord = LocationService.shared.lastKnownCoordinate else { return }
             userLocation = CLLocation(latitude: coord.latitude, longitude: coord.longitude)
         }
-        .onDisappear { TravelResume.left(trip.id) }
+        .onDisappear { TravelResume.disappeared(screenToken) }
         .onReceive(NotificationCenter.default.publisher(for: .travelWidgetOpened)) { _ in
             openTodayMap()
             // The saved day is only for a screen this launch just built.
@@ -980,7 +982,8 @@ struct TripTodayView: View {
     }
 
     private func openTodayMap() {
-        guard didFirstLoad, TravelResume.takeToday(tripID: trip.id) else { return }
+        // Only the copy in front may take the jump; a copy under another tab would swallow it.
+        guard didFirstLoad, TravelResume.isVisible(screenToken), TravelResume.takeToday(tripID: trip.id) else { return }
         if let index = plans.firstIndex(where: { $0.dateString == tripToday }) { selection = .day(index) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             withAnimation(.easeOut(duration: 0.25)) { scrollToMap?() }
@@ -988,7 +991,7 @@ struct TripTodayView: View {
     }
 
     private func restoreWidgetDay() {
-        guard didFirstLoad, let saved = TravelResume.dayToRestore(tripID: trip.id),
+        guard didFirstLoad, TravelResume.isVisible(screenToken), let saved = TravelResume.dayToRestore(tripID: trip.id),
               let index = plans.firstIndex(where: { $0.dateString == saved }) else { return }
         selection = .day(index)
     }

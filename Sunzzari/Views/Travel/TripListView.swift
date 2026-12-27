@@ -6,6 +6,7 @@ struct TripListView: View {
     @State private var isOffline = false
     @State private var loadErrorMessage: String?
     @State private var showCompleted = false
+    @State private var screenToken = UUID()
 
     private var visibleTrips: [Trip] {
         showCompleted ? trips : trips.filter { $0.status != .completed }
@@ -86,8 +87,11 @@ struct TripListView: View {
         .task {
             await loadTrips()
         }
-        .onAppear { TravelResume.rememberList() }
-        .onDisappear { TravelResume.leftList() }
+        .onAppear {
+            TravelResume.rememberList()
+            TravelResume.appeared(screenToken, id: TravelResume.listID)
+        }
+        .onDisappear { TravelResume.disappeared(screenToken) }
     }
 
     private func featuredCard(_ trip: Trip) -> some View {

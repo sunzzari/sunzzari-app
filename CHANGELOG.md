@@ -13,6 +13,8 @@ Elisa, 2026-12-27: "make a travel only widget for sunzzari app and make it opena
 - The app writes a small list of trips and days to the shared folder each time it loads them, and when it comes to the front. The widget holds no key and works offline. It changes by itself as each planned time passes and at midnight in the trip's time zone.
 - The day's order and "next up" come from the same planner as the trip screen (`TripDayPlanner`, `TripTime`), run in the app. The widget only compares times.
 - Opening a trip any other way still starts on All.
+- Fix after the first build (113): the jump to today is taken only by the trip screen in front. Before, a copy of the trip left open under the Home tab could take it, and the tap then landed on All. The 30 second limit on the jump is gone, so a slow connection cannot skip it.
+- Tap tested in the simulator on a copy that cannot write or send pushes: app closed, trip open on another day, app on another tab. All three land on today with the map in view.
 - Lives in the existing widget extension, so no new id is needed in Apple's developer account.
 
 ## 2026-12-25

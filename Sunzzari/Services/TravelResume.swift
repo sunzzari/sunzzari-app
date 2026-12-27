@@ -25,7 +25,6 @@ enum TravelResume {
         UserDefaults.standard.set(tripID, forKey: tripKey)
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: seenKey)
         UserDefaults.standard.set(Screen.trip.rawValue, forKey: screenKey)
-        visible = tripID
     }
 
     /// Called when she deliberately leaves travel, so the app stops resuming it.
@@ -76,23 +75,24 @@ enum TravelResume {
 
     private static let screenKey = "sunzzari_travel_last_screen"
     private static let dayKey = "sunzzari_travel_last_day"
-    private static let listID = "list"
+    static let listID = "list"
 
-    /// The travel screen in front right now. A tab switch clears it; going to
-    /// the background does not, so a widget tap leaves an open screen alone.
-    static var visible: String?
+    /// The travel screen in front right now, by the screen's own token: the
+    /// same trip can be open under Home and under Hub at once. A tab switch
+    /// clears it; going to the background does not.
+    private static var visible: (token: UUID, id: String)?
+    static var visibleID: String? { visible?.id }
+
+    static func appeared(_ token: UUID, id: String) { visible = (token, id) }
+    static func disappeared(_ token: UUID) {
+        if visible?.token == token { visible = nil }
+    }
+    static func isVisible(_ token: UUID) -> Bool { visible?.token == token }
     private static var widgetOpenedAt: Date?
     private static var todayTripID: String?
 
     static func rememberList() {
         UserDefaults.standard.set(Screen.list.rawValue, forKey: screenKey)
-        visible = listID
-    }
-
-    static func leftList() { left(listID) }
-
-    static func left(_ id: String) {
-        if visible == id { visible = nil }
     }
 
     static func remember(day: String?, tripID: String) {
@@ -107,7 +107,8 @@ enum TravelResume {
 
     /// True once, for the trip screen that should jump to today's map.
     static func takeToday(tripID: String) -> Bool {
-        guard todayTripID == tripID, let opened = widgetOpenedAt, Date().timeIntervalSince(opened) < 30 else { return false }
+        // No time limit: on a slow connection the trip can take a while to load.
+        guard todayTripID == tripID else { return false }
         todayTripID = nil
         widgetOpenedAt = nil
         return true
@@ -116,7 +117,7 @@ enum TravelResume {
     /// The day to reopen, once, for a trip screen built right after a widget tap.
     /// Any other way into a trip keeps opening on All.
     static func dayToRestore(tripID: String) -> String? {
-        guard let opened = widgetOpenedAt, Date().timeIntervalSince(opened) < 30 else { return nil }
+        guard let opened = widgetOpenedAt, Date().timeIntervalSince(opened) < 300 else { return nil }
         widgetOpenedAt = nil
         let parts = (UserDefaults.standard.string(forKey: dayKey) ?? "").split(separator: "|", maxSplits: 1).map(String.init)
         guard parts.count == 2, parts[0] == tripID, !parts[1].isEmpty else { return nil }
