@@ -11,6 +11,11 @@ nonisolated struct TravelSnapshot: Codable, Equatable, Sendable {
         var confirmed: Bool? = nil
         /// What it is, in a few words. Restaurants and activities only.
         var note: String? = nil
+        /// Reservation Pending: on the day, a booking asked for and not made.
+        var requested: Bool? = nil
+        /// Reservation Made, for a confirmed item: true is Reserved, false is Confirmed (no booking).
+        /// Nil in a file written before the four levels: those confirmed items count as Reserved.
+        var reserved: Bool? = nil
     }
 
     struct Day: Codable, Equatable, Sendable {
@@ -20,6 +25,8 @@ nonisolated struct TravelSnapshot: Codable, Equatable, Sendable {
         let city: String
         let hotel: String?
         let stops: [Stop]
+        /// Shortlisted places in this day's city, the trip screen's Shortlisted list.
+        var shortlisted: Int? = nil
     }
 
     struct TripSummary: Codable, Equatable, Sendable {
@@ -38,6 +45,7 @@ nonisolated struct TravelSnapshot: Codable, Equatable, Sendable {
 nonisolated enum TravelWidgetStore {
     static let widgetKind = "TravelWidget"
     static let openURL = URL(string: "sunzzari://travel")!
+    static let shortlistedURL = URL(string: "sunzzari://travel/shortlisted")!
 
     private static var fileURL: URL? { WidgetDinoStore.container?.appendingPathComponent("widget-travel.json") }
 

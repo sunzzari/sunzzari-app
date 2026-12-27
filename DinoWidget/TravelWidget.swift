@@ -79,65 +79,79 @@ struct TravelWidgetView: View {
         .background(Self.surface)
     }
 
-    private struct Group {
-        var time: String
-        var names: [String]
-        var passed: Bool
+    /// One line of the day: a reserved stop, an assigned one, assigned ones sharing a time word, or tonight's hotel.
+    private enum Row {
+        case reserved(TravelSnapshot.Stop)
+        case confirmed(TravelSnapshot.Stop)
+        case assigned(TravelSnapshot.Stop, showsTime: Bool)
+        case group(time: String, stops: [TravelSnapshot.Stop])
+        case hotel(String)
     }
 
-    /// Possibilities that share a time word become one line: "Morning  Cafe Tomaselli, Getreidegasse walk".
-    private static func groups(_ stops: [TravelSnapshot.Stop], passed: (TravelSnapshot.Stop) -> Bool) -> [Group] {
-        var groups: [Group] = []
-        for stop in stops {
-            let time = stop.label ?? "Any time"
-            if let index = groups.firstIndex(where: { $0.time == time }) {
-                groups[index].names.append(stop.name)
-                groups[index].passed = groups[index].passed && passed(stop)
-            } else {
-                groups.append(Group(time: time, names: [stop.name], passed: passed(stop)))
+    /// Elisa, 2026-12-27: "if something is assigned it should go in correspoding with the time of
+    /// day like if its assigned to morning and then somethin g reserved at 6:30 it shoulo before
+    /// dteh 6:30". One list in the planner's time order; a reserved row stays larger and brighter.
+    private static func rows(_ day: TravelSnapshot.Day, grouped: Bool) -> [Row] {
+        var rows: [Row] = []
+        for stop in day.stops {
+            // A file written before a flag was sent has none: those count as reserved.
+            if stop.confirmed != false {
+                rows.append(stop.reserved == false ? .confirmed(stop) : .reserved(stop))
+                continue
             }
+            let label = stop.label ?? "Any time"
+            if grouped {
+                if case .group(let time, let stops)? = rows.last, time == label {
+                    rows[rows.count - 1] = .group(time: time, stops: stops + [stop])
+                } else {
+                    rows.append(.group(time: label, stops: [stop]))
+                }
+                continue
+            }
+            var showsTime = true
+            if case .assigned(let previous, _)? = rows.last, previous.label == stop.label { showsTime = false }
+            rows.append(.assigned(stop, showsTime: showsTime))
         }
-        return groups
+        if let hotel = day.hotel { rows.append(.hotel(hotel)) }
+        return rows
+    }
+
+    private struct Fit {
+        var size: CGFloat
+        var stacked: Bool
+        var gap: CGFloat
+        var reservedLines: Int
+        var grouped = false
+        var groupLines: Int? = nil
     }
 
     private func today(day: TravelSnapshot.Day?, next: TravelSnapshot.Stop?, later: [TravelSnapshot.Stop]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let day {
                 let passed: (TravelSnapshot.Stop) -> Bool = { $0 != next && !later.contains($0) }
-                // A file written before the status was sent has no flag: those stay on top.
-                let confirmed = day.stops.filter { $0.confirmed != false }
-                let upNext = confirmed.first { !passed($0) }
-                let open = day.stops.filter { $0.confirmed == false }
-                let possible = Self.groups(open, passed: passed)
-                let each = open.map { (stop: $0, passed: passed($0)) }
+                let upNext = day.stops.first { $0.confirmed != false && !passed($0) }
 
-                if confirmed.isEmpty && day.hotel == nil {
-                    Text("Nothing confirmed today").font(serif(15)).opacity(0.75)
-                }
-                ForEach(Array(confirmed.enumerated()), id: \.offset) { _, stop in
-                    booked(stop.label ?? "", stop.name, note: stop.note, gold: stop == upNext, lines: confirmed.count > 3 || open.count > 6 ? 1 : 2)
-                        .opacity(passed(stop) ? 0.45 : 1)
-                }
-                if let hotel = day.hotel { booked("Tonight", hotel, note: nil, gold: false, lines: 1) }
-
-                if !possible.isEmpty {
-                    Text("POSSIBILITIES").font(serif(10, .bold)).kerning(0.9).foregroundStyle(Self.gold).widgetAccentable()
-                        .padding(.top, 9)
-                        .padding(.bottom, 4)
+                legend.padding(.bottom, 4)
+                if day.stops.isEmpty && day.hotel == nil {
+                    Text("Nothing planned today").font(serif(15)).opacity(0.75)
+                } else {
                     ViewThatFits(in: .vertical) {
-                        detailed(each, size: 13, stacked: true)
-                        detailed(each, size: 12, stacked: true)
-                        detailed(each, size: 12, stacked: false)
-                        detailed(each, size: 11, stacked: false)
-                        detailed(each, size: 11, stacked: false, gap: 1)
-                        detailed(each, size: 10, stacked: false, gap: 1)
-                        detailed(each, size: 10, stacked: false, gap: 0)
+                        list(day, Fit(size: 13, stacked: true, gap: 4, reservedLines: 2), passed: passed, upNext: upNext)
+                        list(day, Fit(size: 12, stacked: true, gap: 3, reservedLines: 2), passed: passed, upNext: upNext)
+                        list(day, Fit(size: 12, stacked: true, gap: 2, reservedLines: 1), passed: passed, upNext: upNext)
+                        list(day, Fit(size: 12, stacked: false, gap: 2, reservedLines: 1), passed: passed, upNext: upNext)
+                        list(day, Fit(size: 11, stacked: false, gap: 1, reservedLines: 1), passed: passed, upNext: upNext)
+                        list(day, Fit(size: 10, stacked: false, gap: 0, reservedLines: 1), passed: passed, upNext: upNext)
                         // A day too long for one line each loses the blurbs before it loses a name.
-                        options(possible, size: 11, lines: nil)
-                        options(possible, size: 11, lines: 3)
-                        options(possible, size: 11, lines: 2)
-                        options(possible, size: 11, lines: 1)
+                        list(day, Fit(size: 11, stacked: false, gap: 1, reservedLines: 1, grouped: true), passed: passed, upNext: upNext)
+                        list(day, Fit(size: 11, stacked: false, gap: 0, reservedLines: 1, grouped: true, groupLines: 2), passed: passed, upNext: upNext)
+                        list(day, Fit(size: 11, stacked: false, gap: 0, reservedLines: 1, grouped: true, groupLines: 1), passed: passed, upNext: upNext)
                     }
+                }
+                if let count = day.shortlisted, count > 0 {
+                    shortlistedLine(count, city: day.city)
+                        .padding(.top, 7)
+                        .layoutPriority(1)
                 }
                 Spacer(minLength: 0)
             } else {
@@ -151,7 +165,59 @@ struct TravelWidgetView: View {
         .padding(.vertical, 9)
     }
 
-    private func booked(_ time: String, _ name: String, note: String?, gold: Bool, lines: Int) -> some View {
+    /// The level names, each written the way its rows are drawn.
+    private var legend: some View {
+        HStack(spacing: 14) {
+            Text("RESERVED").font(serif(10, .bold)).kerning(0.9)
+            Text("CONFIRMED").font(serif(10)).kerning(0.9)
+            Text("ASSIGNED").font(serif(10)).kerning(0.9).opacity(0.6)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func list(_ day: TravelSnapshot.Day, _ fit: Fit, passed: @escaping (TravelSnapshot.Stop) -> Bool, upNext: TravelSnapshot.Stop?) -> some View {
+        let rows = Self.rows(day, grouped: fit.grouped)
+        return VStack(alignment: .leading, spacing: fit.gap) {
+            ForEach(rows.indices, id: \.self) { index in
+                switch rows[index] {
+                case .reserved(let stop):
+                    booked(stop.label ?? "", stop.name, note: stop.note, gold: stop == upNext, lines: fit.reservedLines)
+                        .opacity(passed(stop) ? 0.45 : 1)
+                case .confirmed(let stop):
+                    booked(stop.label ?? "Any time", stop.name, note: stop.note, gold: stop == upNext, lines: fit.reservedLines, bold: false)
+                        .opacity(passed(stop) ? 0.45 : 1)
+                case .hotel(let name):
+                    booked("Tonight", name, note: nil, gold: false, lines: 1)
+                case .assigned(let stop, let showsTime):
+                    assigned(stop, showsTime: showsTime, fit)
+                        .opacity(passed(stop) ? 0.45 : 1)
+                case .group(let time, let stops):
+                    group(time, stops, fit)
+                        .opacity(stops.allSatisfy(passed) ? 0.45 : 1)
+                }
+            }
+        }
+    }
+
+    /// Elisa, 2026-12-27, "Build all five", row 2: the shortlisted count for the
+    /// day's city; a tap opens the trip's map on those places.
+    private func shortlistedLine(_ count: Int, city: String) -> some View {
+        Link(destination: TravelWidgetStore.shortlistedURL) {
+            HStack(spacing: 6) {
+                Image(systemName: "map").font(.system(size: 11, weight: .semibold))
+                Text(city.isEmpty ? "\(count) shortlisted" : "\(count) shortlisted in \(city)")
+                    .font(serif(13, .semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).opacity(0.7)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Self.gold)
+            .widgetAccentable()
+        }
+    }
+
+    /// Reserved and the hotel: name in bold. Confirmed (going, nothing booked): same size, regular weight.
+    private func booked(_ time: String, _ name: String, note: String?, gold: Bool, lines: Int, bold: Bool = true) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(time)
                 .font(serif(13, gold ? .bold : .regular))
@@ -161,7 +227,7 @@ struct TravelWidgetView: View {
                 .minimumScaleFactor(0.75)
                 .frame(width: 78, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(serif(15, .semibold)).lineLimit(lines)
+                Text(name).font(serif(15, bold ? .semibold : .regular)).lineLimit(lines)
                 if let note { Text(note).font(serif(11.5)).opacity(0.72).lineLimit(1).minimumScaleFactor(0.85) }
             }
             Spacer(minLength: 0)
@@ -169,50 +235,60 @@ struct TravelWidgetView: View {
         .padding(.vertical, 3)
     }
 
-    /// One possibility per line with its blurb. A time word is written once for the items that share it.
-    private func detailed(_ items: [(stop: TravelSnapshot.Stop, passed: Bool)], size: CGFloat, stacked: Bool, gap: CGFloat = 3) -> some View {
-        VStack(alignment: .leading, spacing: stacked ? 5 : gap) {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(index > 0 && items[index - 1].stop.label == item.stop.label ? "" : item.stop.label ?? "Any time")
-                        .font(serif(size - 1))
-                        .opacity(0.7)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .frame(width: 78, alignment: .leading)
-                    if stacked {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.stop.name).font(serif(size)).opacity(0.9).lineLimit(1)
-                            if let note = item.stop.note { Text(note).font(serif(size - 1.5)).opacity(0.72).lineLimit(1).minimumScaleFactor(0.85) }
-                        }
-                    } else {
-                        Text("\(Text(item.stop.name))  \(Text(item.stop.note ?? "").font(serif(size - 1)).foregroundStyle(Color.white.opacity(0.65)))")
-                            .font(serif(size))
-                            .opacity(0.9)
-                            .lineLimit(1)
+    /// An assigned item with its blurb. A time word is written once for the items that share it.
+    private func assigned(_ stop: TravelSnapshot.Stop, showsTime: Bool, _ fit: Fit) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(showsTime ? stop.label ?? "Any time" : "")
+                .font(serif(fit.size - 1))
+                .opacity(0.7)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 78, alignment: .leading)
+            if fit.stacked {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(stop.name).font(serif(fit.size)).opacity(0.68).lineLimit(1)
+                        requested(stop, fit.size)
                     }
-                    Spacer(minLength: 0)
+                    if let note = stop.note { Text(note).font(serif(fit.size - 1.5)).opacity(0.72).lineLimit(1).minimumScaleFactor(0.85) }
                 }
-                .opacity(item.passed ? 0.45 : 1)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(Text(stop.name))  \(Text(stop.note ?? "").font(serif(fit.size - 1)).foregroundStyle(Color.white.opacity(0.65)))")
+                        .font(serif(fit.size))
+                        .opacity(0.68)
+                        .lineLimit(1)
+                    requested(stop, fit.size)
+                }
             }
+            Spacer(minLength: 0)
         }
     }
 
-    private func options(_ groups: [Group], size: CGFloat, lines: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(group.time)
-                        .font(serif(size - 1))
-                        .opacity(0.7)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .frame(width: 78, alignment: .leading)
-                    Text(group.names.joined(separator: ", ")).font(serif(size)).opacity(0.9).lineLimit(lines).fixedSize(horizontal: false, vertical: lines == nil)
-                    Spacer(minLength: 0)
-                }
-                .opacity(group.passed ? 0.45 : 1)
-            }
+    /// Assigned items that share a time word on one line: "Morning  Cafe Tomaselli, Getreidegasse walk".
+    private func group(_ time: String, _ stops: [TravelSnapshot.Stop], _ fit: Fit) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(time)
+                .font(serif(fit.size - 1))
+                .opacity(0.7)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 78, alignment: .leading)
+            Text(stops.map { $0.requested == true ? "\($0.name) (requested)" : $0.name }.joined(separator: ", "))
+                .font(serif(fit.size))
+                .opacity(0.68)
+                .lineLimit(fit.groupLines)
+                .fixedSize(horizontal: false, vertical: fit.groupLines == nil)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Reservation Pending: a booking was asked for. Says so in a word, not a colour,
+    /// and never cut: a long name gives way first.
+    @ViewBuilder
+    private func requested(_ stop: TravelSnapshot.Stop, _ size: CGFloat) -> some View {
+        if stop.requested == true {
+            Text("requested").font(serif(size - 2, .semibold)).foregroundStyle(Color.orange).fixedSize()
         }
     }
 

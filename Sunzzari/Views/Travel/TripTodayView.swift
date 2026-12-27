@@ -34,9 +34,12 @@ struct TripTodayView: View {
     @State private var detailItem: TripItem?
     @State private var userLocation: CLLocation?
     @State private var activeTypes: Set<TripItem.ItemType> = []
-    /// "Confirmed only" on the map. Elisa, 2026-09-06: "let me toggle
-    /// 'confirmed only' so i can see everything thats close to me."
-    @State private var confirmedOnly = false
+    /// Which of her three lists the map and the day show. Replaces "Confirmed
+    /// only" (2026-09-06): Reserved alone is that view. Elisa, 2026-12-27, "Build
+    /// all five", row 3: one filter with three switches.
+    @State private var shownLists: Set<TripList> = Set(TripList.allCases)
+    @State private var movingID: String?
+    @State private var moveError: String?
 
     // Ported from TripDetailView before it was retired: this is the one map
     // now, so everything that lived only there has to live here.
@@ -123,7 +126,7 @@ struct TripTodayView: View {
         let q = searchQuery.trimmingCharacters(in: .whitespaces).lowercased()
         if !activeTypes.isEmpty, !(item.type.map { activeTypes.contains($0) } ?? false) { return false }
         if !activeLegs.isEmpty, !activeLegs.contains(item.legCity) { return false }
-        if confirmedOnly, item.status != .confirmed { return false }
+        if let list = item.list, !shownLists.contains(list) { return false }
         if !q.isEmpty,
            !item.name.lowercased().contains(q),
            !item.venue.lowercased().contains(q),
@@ -554,53 +557,202 @@ struct TripTodayView: View {
         .buttonStyle(.plain)
     }
 
-    /// What is actually settled today. Confirmed only, by her instruction.
+    /// What is settled today, above the map: Reserved (booked), then Confirmed (going, nothing to book).
     @ViewBuilder
     private func confirmedSection(_ day: TripDayPlanner.DayPlan) -> some View {
-        let confirmed = day.scheduled.filter { $0.item.status == .confirmed && matches($0.item) }
-        let showsTime = confirmed.contains { $0.time.label != nil }
+        let settled = day.scheduled.filter { $0.item.status == .confirmed && matches($0.item) }
+        let reserved = settled.filter { $0.item.list == .reserved }
+        let going = settled.filter { $0.item.list == .confirmed }
+        let showsTime = settled.contains { $0.time.label != nil }
         let dayDone = day.dateString < tripToday
 
-        if confirmed.isEmpty {
-            Text("Nothing confirmed today.")
-                .font(.system(.subheadline, design: .serif))
-                .foregroundStyle(Color.sunSecondary)
-        } else {
+        if shownLists.contains(.reserved) {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(confirmed) { itemRow($0, showsTime: showsTime, dayDone: dayDone) }
+                listHeading(.reserved)
+                if reserved.isEmpty {
+                    Text("Nothing reserved today.")
+                        .font(.system(.subheadline, design: .serif))
+                        .foregroundStyle(Color.sunSecondary)
+                        .padding(.top, 4)
+                } else {
+                    ForEach(reserved) { itemRow($0, showsTime: showsTime, dayDone: dayDone) }
+                }
+            }
+        }
+        if shownLists.contains(.confirmed) && !going.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                listHeading(.confirmed)
+                ForEach(going) { itemRow($0, showsTime: showsTime, dayDone: dayDone) }
             }
         }
     }
 
-    /// Everything else on the day: planned but unconfirmed, plus the leg's
-    /// candidates. Lives BELOW the map.
+    /// Assigned (on the day, no reservation) and Shortlisted (no day, kept for the
+    /// whole trip), each under its own name. Lives BELOW the map.
     @ViewBuilder
     private func candidatesSection(_ day: TripDayPlanner.DayPlan) -> some View {
         let rest = day.scheduled.filter { $0.item.status != .confirmed && matches($0.item) }
-        let others = day.options.filter(matches)
+        let walks = walkTimes(day)
+        let others = day.options.filter(matches).sorted { a, b in
+            switch (walks[a.id], walks[b.id]) {
+            case let (x?, y?): return x.meters != y.meters ? x.meters < y.meters : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil):
+                if a.hasCoordinates != b.hasCoordinates { return a.hasCoordinates }
+                return false
+            }
+        }
         let showsTime = rest.contains { $0.time.label != nil }
+        let measured = !walks.isEmpty
 
-        if !rest.isEmpty || !others.isEmpty {
+        if let moveError {
+            Text(moveError)
+                .font(.system(size: 12, design: .serif))
+                .foregroundStyle(Color(hex: "#EF4444"))
+        }
+        if !rest.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text(rest.isEmpty ? "Nearby, not scheduled" : "Not confirmed")
-                    .font(.system(size: 10, weight: .semibold, design: .serif))
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.sunSecondary)
-                    .padding(.bottom, 2)
-
-                ForEach(rest) { itemRow($0, showsTime: showsTime, dayDone: false) }
+                listHeading(.assigned)
+                ForEach(rest) { planned in
+                    movable(planned.item, day: day) { itemRow(planned, showsTime: showsTime, dayDone: false) }
+                }
+            }
+        }
+        if !others.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                listHeading(.shortlisted)
                 ForEach(others) { item in
-                    itemRow(
-                        TripDayPlanner.PlannedItem(item: item, time: TripTime.empty),
-                        showsTime: false,
-                        dayDone: false
-                    )
+                    movable(item, day: day) {
+                        itemRow(
+                            TripDayPlanner.PlannedItem(item: item, time: TripTime.empty),
+                            showsTime: false,
+                            dayDone: false,
+                            extra: walks[item.id].map { "about \($0.minutes) min walk from \($0.from)" }
+                                ?? (measured && !item.hasCoordinates ? "no pin" : nil)
+                        )
+                    }
                 }
             }
         }
     }
 
-    private func itemRow(_ planned: TripDayPlanner.PlannedItem, showsTime: Bool, dayDone: Bool) -> some View {
+    private func listHeading(_ list: TripList) -> some View {
+        Text(list.rawValue)
+            .font(.system(size: 10, weight: .semibold, design: .serif))
+            .textCase(.uppercase)
+            .foregroundStyle(list.color)
+            .padding(.bottom, 2)
+    }
+
+    /// Elisa, 2026-12-27, "Build all five", row 3. Each switch says its state in a
+    /// tick and in words for VoiceOver, never by colour alone.
+    private var listSwitches: some View {
+        HStack(spacing: 4) {
+            ForEach(TripList.allCases, id: \.self) { list in
+                let on = shownLists.contains(list)
+                Button {
+                    if on { shownLists.remove(list) } else { shownLists.insert(list) }
+                    mapSelectedID = nil
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(list.rawValue)
+                            .font(.system(size: 12, weight: .medium, design: .serif))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(on ? Color.sunBackground : Color.sunSecondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 5)
+                    .background(on ? list.color : Color.sunSurface)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(list.rawValue)
+                .accessibilityValue(on ? "on" : "off")
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: - Walk from the reserved stops (row 4)
+
+    private struct Walk {
+        let meters: Double
+        let from: String
+        var minutes: Int { max(1, Int((meters / Self.metersPerMinute).rounded(.up))) }
+        /// 4.8 km/h. Same rule as the travel map; see the twin table in CLAUDE.md.
+        static let metersPerMinute = 80.0
+    }
+
+    /// Elisa, 2026-12-27, "Build all five", row 4: on a picked day, shortlisted
+    /// places nearest first from that day's Reserved stops. Straight line from
+    /// pins, so it is an estimate, never a routed time. With no Reserved stop on
+    /// the map that day, measured from that night's hotel.
+    private func walkTimes(_ day: TripDayPlanner.DayPlan) -> [String: Walk] {
+        // A place she will be standing at: a train or flight pin sits at its station, not on the day.
+        let places: Set<TripItem.ItemType> = [.restaurant, .activity, .other]
+        let stops = day.scheduled.map(\.item).filter { $0.status == .confirmed && $0.hasCoordinates && places.contains($0.type ?? .other) }
+        let anchors = stops.isEmpty ? [day.hotel].compactMap { $0 }.filter(\.hasCoordinates) : stops
+        guard !anchors.isEmpty else { return [:] }
+        var result: [String: Walk] = [:]
+        for item in day.options {
+            guard let lat = item.latitude, let lon = item.longitude else { continue }
+            let here = CLLocation(latitude: lat, longitude: lon)
+            let nearest = anchors.map { anchor in
+                (anchor, here.distance(from: CLLocation(latitude: anchor.latitude ?? 0, longitude: anchor.longitude ?? 0)))
+            }.min { $0.1 < $1.1 }
+            if let nearest { result[item.id] = Walk(meters: nearest.1, from: nearest.0.name) }
+        }
+        return result
+    }
+
+    // MARK: - One tap between Shortlisted and Assigned (row 5)
+
+    @ViewBuilder
+    private func movable<Row: View>(_ item: TripItem, day: TripDayPlanner.DayPlan, @ViewBuilder row: () -> Row) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            row()
+            if TravelService.canMove(item) {
+                let toAssigned = item.list == .shortlisted
+                Button { move(item, toAssigned ? .toAssigned(day: day.dateString) : .toShortlisted) } label: {
+                    Group {
+                        if movingID == item.id {
+                            ProgressView().tint(Color.sunAccent)
+                        } else {
+                            Label(toAssigned ? "Assign" : "Shortlist", systemImage: toAssigned ? "arrow.up" : "arrow.down")
+                                .font(.system(size: 11, weight: .semibold, design: .serif))
+                                .foregroundStyle(toAssigned ? TripList.assigned.color : TripList.shortlisted.color)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.sunSurface)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(movingID != nil)
+            }
+        }
+    }
+
+    private func move(_ item: TripItem, _ move: TravelService.Move) {
+        movingID = item.id
+        moveError = nil
+        Task {
+            do {
+                _ = try await TravelService.shared.move(item, tripId: trip.id, move)
+                await load(force: true)
+            } catch {
+                moveError = "\(item.name): \(error.localizedDescription)"
+            }
+            movingID = nil
+        }
+    }
+
+    private func itemRow(_ planned: TripDayPlanner.PlannedItem, showsTime: Bool, dayDone: Bool, extra: String? = nil) -> some View {
         let item = planned.item
         let done = dayDone && item.status == .confirmed
         return Button { select(item) } label: {
@@ -616,7 +768,7 @@ struct TripTodayView: View {
                 }
 
                 Circle()
-                    .fill(item.status?.color ?? Color.sunSecondary)
+                    .fill(item.status == nil ? Color.sunSecondary : item.listColor)
                     .frame(width: 8, height: 8)
                     .padding(.top, 6)
 
@@ -626,6 +778,11 @@ struct TripTodayView: View {
                         .foregroundStyle(Color.sunText)
                         .strikethrough(done, color: Color.sunSecondary)
                         .multilineTextAlignment(.leading)
+                    if item.status == .reservationPending {
+                        Text("requested")
+                            .font(.system(size: 11, weight: .semibold, design: .serif))
+                            .foregroundStyle(item.status?.color ?? Color.sunSecondary)
+                    }
                     // One short fragment, never the whole note. Elisa,
                     // 2026-09-06: "try to keep each item description to 1 short
                     // sentence fragment or less." The full note is one tap away
@@ -643,6 +800,11 @@ struct TripTodayView: View {
                             .font(.system(size: 12, weight: .semibold, design: .serif))
                             .foregroundStyle(Color(hex: "#34C759"))
                             .monospacedDigit()
+                    }
+                    if let extra {
+                        Text(extra)
+                            .font(.system(size: 11, design: .serif))
+                            .foregroundStyle(Color.sunSecondary)
                     }
                 }
                 Spacer(minLength: 0)
@@ -676,19 +838,6 @@ struct TripTodayView: View {
                     .textCase(.uppercase)
                     .foregroundStyle(Color.sunSecondary)
                 Spacer()
-                Button {
-                    confirmedOnly.toggle()
-                    mapSelectedID = nil
-                } label: {
-                    Text("Confirmed only")
-                        .font(.system(size: 11, weight: .semibold, design: .serif))
-                        .foregroundStyle(confirmedOnly ? Color.sunBackground : Color.sunSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(confirmedOnly ? Color(hex: "#22C55E") : Color.sunSurface)
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
                 if assistantResponse != nil {
                     Button("Clear ask") { assistantResponse = nil }
                         .font(.system(size: 11, design: .serif))
@@ -701,12 +850,13 @@ struct TripTodayView: View {
                 }
             }
 
+            listSwitches
             typeToggles(in: pool)
 
             ZStack(alignment: .topTrailing) {
                 TripMKMap(
                     annotations: annotations,
-                    filterKey: "\(scopeKey)|\(activeTypes.map(\.rawValue).sorted().joined(separator: ","))|\(activeLegs.sorted().joined(separator: ","))|\(confirmedOnly)|\(nearMe)|\(searchQuery)|\((assistantResponse?.matchedItemIds ?? []).joined(separator: ","))",
+                    filterKey: "\(scopeKey)|\(activeTypes.map(\.rawValue).sorted().joined(separator: ","))|\(activeLegs.sorted().joined(separator: ","))|\(shownLists.map(\.rawValue).sorted().joined(separator: ","))|\(nearMe)|\(searchQuery)|\((assistantResponse?.matchedItemIds ?? []).joined(separator: ","))",
                     selectedID: $mapSelectedID,
                     bridge: mapBridge,
                     // A branch pin opens its own item, not a copy of it.
@@ -964,6 +1114,10 @@ struct TripTodayView: View {
         // Only the copy in front may take the jump; a copy under another tab would swallow it.
         guard didFirstLoad, TravelResume.isVisible(screenToken), TravelResume.takeToday(tripID: trip.id) else { return }
         if let index = plans.firstIndex(where: { $0.dateString == tripToday }) { selection = .day(index) }
+        // The widget's "N shortlisted in <city>" line opens the map on those places alone;
+        // the rest of the widget opens it on all three lists.
+        shownLists = TravelResume.takeShortlisted() ? [.shortlisted] : Set(TripList.allCases)
+        mapSelectedID = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             withAnimation(.easeOut(duration: 0.25)) { scrollToMap?() }
         }
@@ -1019,10 +1173,10 @@ struct ClusterPickerSheet: View {
                                 .font(.system(.subheadline, design: .serif))
                                 .foregroundStyle(Color.sunText)
                                 .multilineTextAlignment(.leading)
-                            if let status = item.status {
-                                Text(status.rawValue)
+                            if let label = item.listLabel {
+                                Text(label)
                                     .font(.system(.caption2, design: .serif))
-                                    .foregroundStyle(status.color)
+                                    .foregroundStyle(item.listColor)
                             }
                         }
                         Spacer(minLength: 0)

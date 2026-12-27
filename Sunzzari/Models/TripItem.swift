@@ -201,8 +201,8 @@ extension TripItem {
             return venue.isEmpty || venue == name ? nil : venue
         }
         var fragment = note
-        if let cut = fragment.rangeOfCharacter(from: CharacterSet(charactersIn: ".;\n")) {
-            fragment = String(fragment[fragment.startIndex..<cut.lowerBound])
+        if let cut = Self.fragmentEnd(in: fragment) {
+            fragment = String(fragment[fragment.startIndex..<cut])
         }
         fragment = fragment.trimmingCharacters(in: .whitespaces)
         if fragment.count > 62 {
@@ -210,6 +210,78 @@ extension TripItem {
         }
         return fragment.isEmpty ? nil : fragment
     }
+
+    /// Words whose period is part of the word, not a sentence end ("St. Peter", "Mt. Fuji").
+    private static let abbreviations: Set<String> = ["st", "ste", "mt", "dr", "mr", "mrs", "ms", "no", "approx", "ca", "vs"]
+
+    /// Where the first sentence or clause ends: a ";", a line break, or a "." that does not
+    /// close an abbreviation.
+    static func fragmentEnd(in text: String) -> String.Index? {
+        var index = text.startIndex
+        while index < text.endIndex {
+            let ch = text[index]
+            if ch == ";" || ch == "\n" { return index }
+            if ch == "." {
+                let word = text[text.startIndex..<index].split(whereSeparator: { !$0.isLetter }).last.map { $0.lowercased() } ?? ""
+                if !abbreviations.contains(word) { return index }
+            }
+            index = text.index(after: index)
+        }
+        return nil
+    }
+}
+
+/// Elisa's three lists, 2026-12-27: "keep track of things that are reserved, keep
+/// track of things that would most likely make sense on a given day but are not
+/// reserved (assigned) and keep track of all things not assigned but i want to
+/// keep as options throughout the trip (shortlisted)".
+/// Elisa, 2026-12-27: "the levels musts be reserved (reservation made and confirmed) confirmed
+/// (have to go that day, slotted in for that day) (assigned, could work for that day) and
+/// shortlisted which is just not assigned at all to a day".
+enum TripList: String, CaseIterable, Hashable {
+    case reserved = "Reserved"
+    case confirmed = "Confirmed"
+    case assigned = "Assigned"
+    case shortlisted = "Shortlisted"
+
+    var color: Color {
+        switch self {
+        case .reserved:    return Color(hex: TripItem.ItemStatus.confirmed.colorHex)
+        case .confirmed:   return Color(hex: "#14B8A6")
+        case .assigned:    return Color(hex: TripItem.ItemStatus.assigned.colorHex)
+        case .shortlisted: return Color(hex: TripItem.ItemStatus.shortlisted.colorHex)
+        }
+    }
+}
+
+extension TripItem.ItemStatus {
+    /// Status Confirmed splits on Reservation Made: ticked is Reserved, unticked is Confirmed
+    /// (going that day, nothing to book: the markets). Reservation Pending sits with Assigned:
+    /// a booking was asked for, none exists yet.
+    func list(reservationMade: Bool) -> TripList? {
+        switch self {
+        case .confirmed:                     return reservationMade ? .reserved : .confirmed
+        case .assigned, .reservationPending: return .assigned
+        case .shortlisted, .researching:     return .shortlisted
+        case .cancelled:                     return nil
+        }
+    }
+}
+
+extension TripItem {
+    var list: TripList? { status?.list(reservationMade: reservationMade) }
+
+    /// The level name shown on the trip screen and the map.
+    var listLabel: String? {
+        guard let status else { return nil }
+        switch status {
+        case .reservationPending: return "Assigned, requested"
+        case .cancelled:          return status.rawValue
+        default:                  return list?.rawValue ?? status.rawValue
+        }
+    }
+
+    var listColor: Color { list?.color ?? status?.color ?? .gray }
 }
 
 private extension Array {

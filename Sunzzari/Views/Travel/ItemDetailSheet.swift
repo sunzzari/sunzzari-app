@@ -68,8 +68,8 @@ struct ItemDetailSheet: View {
 
                     // Badges
                     HStack(spacing: 8) {
-                        if let status = item.status {
-                            badge(status.rawValue, color: status.color)
+                        if let label = item.listLabel {
+                            badge(label, color: item.listColor)
                         }
                         if let priority = item.priority {
                             badge(priority.rawValue, color: priority.color)

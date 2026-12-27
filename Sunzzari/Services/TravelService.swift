@@ -333,6 +333,71 @@ final class TravelService: @unchecked Sendable {
         return created
     }
 
+    /// One tap between Shortlisted and Assigned (Elisa, 2026-12-27, "Build all
+    /// five", row 5). Her tap is her word. It never sets Confirmed and never
+    /// touches Reservation Made, so a reserved or requested item is refused.
+    enum Move {
+        /// Status Assigned, `Assigned to Date` = this day. Everything else kept.
+        case toAssigned(day: String)
+        /// Status Shortlisted, `Assigned to Date` and the legacy `Date` cleared.
+        case toShortlisted
+
+        var status: TripItem.ItemStatus {
+            switch self {
+            case .toAssigned:    return .assigned
+            case .toShortlisted: return .shortlisted
+            }
+        }
+    }
+
+    static func canMove(_ item: TripItem) -> Bool {
+        item.status == .assigned || item.list == .shortlisted
+    }
+
+    func move(_ item: TripItem, tripId: String, _ move: Move) async throws -> TripItem {
+        guard Self.canMove(item) else { throw TripItemWriteError.readBackFailed("only Assigned and Shortlisted items move") }
+        var properties: [String: Any] = ["Status": ["select": ["name": move.status.rawValue]]]
+        switch move {
+        case .toAssigned(let day):
+            properties["Assigned to Date"] = ["date": ["start": day]]
+        case .toShortlisted:
+            properties["Assigned to Date"] = ["date": NSNull()]
+            properties["Date"] = ["date": NSNull()]
+        }
+
+        var request = URLRequest(url: URL(string: "\(baseURL)/pages/\(item.id)")!)
+        request.httpMethod = "PATCH"
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["properties": properties])
+
+        let response: URLResponse
+        do {
+            (_, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw TripItemWriteError.offline
+        }
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw TripItemWriteError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+
+        guard let moved = try await fetchSingleItem(pageID: item.id, tripId: tripId) else {
+            throw TripItemWriteError.readBackFailed("could not re-read the item")
+        }
+        guard moved.status == move.status else {
+            throw TripItemWriteError.readBackFailed("status is \(moved.status?.rawValue ?? "blank")")
+        }
+        switch move {
+        case .toAssigned(let day):
+            guard moved.assignedToDate?.prefix(10) == Substring(day) else {
+                throw TripItemWriteError.readBackFailed("the day did not land")
+            }
+        case .toShortlisted:
+            guard moved.displayDate == nil else { throw TripItemWriteError.readBackFailed("a date is still set") }
+        }
+        invalidateItems(tripId: tripId)
+        return moved
+    }
+
     /// Exact-match a leg by name for the given trip. Returns nil rather than
     /// guessing, and NEVER creates a leg.
     private func matchingLegID(tripId: String, legCity: String) async -> String? {

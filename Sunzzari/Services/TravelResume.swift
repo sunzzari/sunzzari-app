@@ -90,6 +90,7 @@ enum TravelResume {
     static func isVisible(_ token: UUID) -> Bool { visible?.token == token }
     private static var widgetOpenedAt: Date?
     private static var todayTripID: String?
+    private static var shortlistedOnly = false
 
     static func rememberList() {
         UserDefaults.standard.set(Screen.list.rawValue, forKey: screenKey)
@@ -99,9 +100,10 @@ enum TravelResume {
         UserDefaults.standard.set("\(tripID)|\(day ?? "")", forKey: dayKey)
     }
 
-    static func widgetOpened(onTrip trip: Trip?) {
+    static func widgetOpened(onTrip trip: Trip?, shortlisted: Bool = false) {
         widgetOpenedAt = Date()
         todayTripID = trip?.id
+        shortlistedOnly = shortlisted && trip != nil
         NotificationCenter.default.post(name: .travelWidgetOpened, object: nil)
     }
 
@@ -112,6 +114,12 @@ enum TravelResume {
         todayTripID = nil
         widgetOpenedAt = nil
         return true
+    }
+
+    /// True once, after a tap on the widget's shortlisted line.
+    static func takeShortlisted() -> Bool {
+        defer { shortlistedOnly = false }
+        return shortlistedOnly
     }
 
     /// The day to reopen, once, for a trip screen built right after a widget tap.

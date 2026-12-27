@@ -4,6 +4,27 @@ Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md]
 
 ## 2026-12-27
 
+### Travel: four levels, Reserved, Confirmed, Assigned, Shortlisted
+
+Elisa, 2026-12-27: "ok no clearly this cant be right. markets are confirmed. i guess the levels musts be reserved (reservation made and confirmed) confirmed (have to go that day, slotted in for that day) (assigned, could work for that day) and shortlisted which is just not assigned at all to a day". This replaces the three names in the entry below.
+
+- Reserved is status Confirmed with Reservation Made ticked. Confirmed is status Confirmed with it unticked (going that day, nothing to book, such as the markets). Assigned and Shortlisted are unchanged. No Notion change.
+- Widget: key line RESERVED (bold), CONFIRMED (regular), ASSIGNED (dim). A Confirmed row is as large as a Reserved one, in regular weight. Assigned names are dimmer than before, so the three read apart. A Confirmed item with no time says "Any time".
+- Trip screen: four switches. Above the map, a Confirmed heading under Reserved. Dots and map pins use the level colour; Confirmed is teal.
+- The one-tap move is unchanged: Shortlisted and Assigned only, never Confirmed, never Reservation Made.
+- Short descriptions no longer stop at an abbreviation: "St. Peter Stiftskulinarium" was cut to "St".
+
+### Travel: her three lists, Reserved, Assigned, Shortlisted
+
+Elisa, 2026-12-27: "keep track of things that are reserved, keep track of things that would most likely make sense on a given day but are not reserved (assigned) and keep track of all things not assigned but i want to keep as options throughout the trip (shortlisted)", and "assigned means likely on a day but no reservation". Then "Build all five".
+
+- Same three names in the widget and the trip screen. Reserved is status Confirmed. Assigned is Assigned and Reservation Pending on the day; a pending one says "requested". Shortlisted is Shortlisted and Researching with no day. Status badges, pin callouts and the same-spot list use the names too.
+- Widget: one list in time order, Reserved and Assigned together. Elisa, 2026-12-27: "if something is assigned it should go in correspoding with the time of day like if its assigned to morning and then somethin g reserved at 6:30 it shoulo before dteh 6:30". Reserved rows stay larger and bold; a small RESERVED / ASSIGNED key on top, each word drawn like its rows. This replaces "confirmed on top, possibilities below". Then a line such as "27 shortlisted in Salzburg". A tap on that line opens the trip on today with the map showing only the shortlisted places. Which items show did not change.
+- Widget: an item whose time says Daytime now sits after the afternoon and before the evening, so above a 6:30pm dinner. Elisa, 2026-12-27: "i want you if you put "daytime" to go above the 6:30pm". Items with no time at all stay at the end. Widget only; the trip screen order and the map twin are unchanged.
+- Trip screen: "Confirmed only" is replaced by three switches, Reserved, Assigned, Shortlisted, with a tick on each one that is on. They filter the map and the day's lists together. Below the map, Assigned and Shortlisted each have their own heading (was one "Not confirmed" or "Nearby, not scheduled" list).
+- On a picked day, Shortlisted is nearest first, with "about N min walk from" the nearest Reserved place (a restaurant, activity or other stop; a train or flight is not one), or from the hotel when there is none. Straight line from the pins, 80 metres a minute, so an estimate. Places with no pin go last, marked "no pin". Same rule as the travel map.
+- One tap moves a place: Assign (Shortlisted to Assigned on the picked day) or Shortlist (Assigned back, both date fields cleared). The app reads the item back from Notion before it counts as done, and says so if it did not land. It never sets Confirmed or Reservation Made, and a requested item does not move.
+
 ### Widget boops send from the widget itself
 
 Elisa, 2026-12-27: "the boops are not working for miracles or sunzzari on the widgets only".

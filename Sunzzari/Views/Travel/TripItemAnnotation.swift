@@ -17,7 +17,7 @@ final class TripItemAnnotation: NSObject, MKAnnotation {
         var parts: [String] = []
         if let type = item.type { parts.append(type.rawValue) }
         if !item.legCity.isEmpty { parts.append(item.legCity) }
-        if let status = item.status { parts.append(status.rawValue) }
+        if let label = item.listLabel { parts.append(label) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

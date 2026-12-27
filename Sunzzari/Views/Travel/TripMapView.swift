@@ -385,8 +385,7 @@ struct TripMKMap: UIViewRepresentable {
                 view.markerTintColor = UIColor(style.color)
                 view.alpha = style.alpha
             } else {
-                let status = ta.item.status ?? .researching
-                view.markerTintColor = UIColor(Color(hex: status.colorHex))
+                view.markerTintColor = UIColor(ta.item.status == nil ? Color(hex: TripItem.ItemStatus.researching.colorHex) : ta.item.listColor)
             }
         }
 
@@ -634,8 +633,7 @@ struct TripMKMap: UIViewRepresentable {
                 v.markerTintColor = UIColor(style.color)
                 v.alpha = style.alpha
             } else {
-                let status = ta.item.status ?? .researching
-                v.markerTintColor = UIColor(Color(hex: status.colorHex))
+                v.markerTintColor = UIColor(ta.item.status == nil ? Color(hex: TripItem.ItemStatus.researching.colorHex) : ta.item.listColor)
                 v.alpha = 1
             }
 

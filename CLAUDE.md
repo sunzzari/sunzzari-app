@@ -64,5 +64,6 @@ Still duplicated by hand in `elisa-travel-map`, and not location code:
 | `Services/TripTime.swift` | `lib/time.ts` |
 | `Services/TripDayPlanner.swift` | `lib/day.ts` |
 | `AroundTownMapView.nearest` ("near me" is 5 miles, else the 5 nearest) | `nearest` in `lib/place-search.ts` |
+| `TripTodayView.walkTimes` (shortlisted nearest first from the day's Reserved stops, else the hotel; straight line, 80 m a minute) | the map's nearest-first list on a picked day (2026-12-27, being built) |
 
 Editing one means editing the other in the same pass, or saying out loud that you did not.

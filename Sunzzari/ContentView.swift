@@ -134,6 +134,7 @@ struct ContentView: View {
         }
         .onOpenURL { url in
             if url == TravelResume.widgetURL { openTravelFromWidget() }
+            if url == TravelWidgetStore.shortlistedURL { openTravelFromWidget(shortlisted: true) }
         }
         .onChange(of: resumeTrip) { previous, current in
             // She popped back out of the resumed screen: stop reopening it, so
@@ -155,9 +156,9 @@ struct ContentView: View {
         }
     }
 
-    private func openTravelFromWidget() {
+    private func openTravelFromWidget(shortlisted: Bool = false) {
         let live = TravelResume.cachedTrips().first(where: \.isLiveToday)
-        TravelResume.widgetOpened(onTrip: live)
+        TravelResume.widgetOpened(onTrip: live, shortlisted: shortlisted)
         // Already on the trip, under Home or Hub: it jumps to today where it is.
         if let live, TravelResume.visibleID == live.id { return }
         selectedTab = 3
