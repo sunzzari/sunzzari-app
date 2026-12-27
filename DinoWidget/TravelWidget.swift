@@ -122,8 +122,8 @@ struct TravelWidgetView: View {
 
                 if !possible.isEmpty {
                     Text("POSSIBILITIES").font(serif(10, .bold)).kerning(0.9).foregroundStyle(Self.gold).widgetAccentable()
-                        .padding(.top, 12)
-                        .padding(.bottom, 5)
+                        .padding(.top, 9)
+                        .padding(.bottom, 4)
                     ViewThatFits(in: .vertical) {
                         detailed(each, size: 13, stacked: true)
                         detailed(each, size: 12, stacked: true)
@@ -131,6 +131,7 @@ struct TravelWidgetView: View {
                         detailed(each, size: 11, stacked: false)
                         detailed(each, size: 11, stacked: false, gap: 1)
                         detailed(each, size: 10, stacked: false, gap: 1)
+                        detailed(each, size: 10, stacked: false, gap: 0)
                         // A day too long for one line each loses the blurbs before it loses a name.
                         options(possible, size: 11, lines: nil)
                         options(possible, size: 11, lines: 3)
@@ -147,7 +148,7 @@ struct TravelWidgetView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 9)
     }
 
     private func booked(_ time: String, _ name: String, note: String?, gold: Bool, lines: Int) -> some View {
