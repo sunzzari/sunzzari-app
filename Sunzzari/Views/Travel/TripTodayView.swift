@@ -656,7 +656,8 @@ struct TripTodayView: View {
     /// tick and in words for VoiceOver, never by colour alone.
     /// True when anything differs from the default view.
     private var filtersChanged: Bool {
-        shownLists != Self.defaultLists || !activeTypes.isEmpty || !activeLegs.isEmpty
+        // Show shortlisted has its own button, so it does not count as a filter.
+        shownLists.subtracting([.shortlisted]) != Self.defaultLists || !activeTypes.isEmpty || !activeLegs.isEmpty
     }
 
     private var filterButton: some View {
@@ -687,34 +688,65 @@ struct TripTodayView: View {
         }
     }
 
+    /// Elisa, 2026-12-27: "this is still too much. it should only be toggleable by check boxes if i
+    /// try to filter. uotherwise it should default to showing all except shortlisted. there could be
+    /// a button that says show shortlisted". Plain check boxes, no coloured chips.
+    private func checkbox(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: on ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 15))
+                    .foregroundStyle(on ? Color.sunAccent : Color.sunSecondary)
+                Text(label)
+                    .font(.system(size: 13, design: .serif))
+                    .foregroundStyle(on ? Color.sunText : Color.sunSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(on ? "on" : "off")
+    }
+
+    private static let checkboxColumns = [GridItem(.adaptive(minimum: 104), spacing: 8, alignment: .leading)]
+
+    private func checkboxGroup<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .serif))
+                .textCase(.uppercase)
+                .foregroundStyle(Color.sunSecondary.opacity(0.8))
+            LazyVGrid(columns: Self.checkboxColumns, alignment: .leading, spacing: 8) { content() }
+        }
+    }
+
     private var listSwitches: some View {
-        HStack(spacing: 4) {
+        checkboxGroup("Show") {
             ForEach(TripList.allCases, id: \.self) { list in
                 let on = shownLists.contains(list)
-                Button {
+                checkbox(list.rawValue, on: on) {
                     if on { shownLists.remove(list) } else { shownLists.insert(list) }
                     mapSelectedID = nil
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(list.rawValue)
-                            .font(.system(size: 12, weight: .medium, design: .serif))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(on ? Color.sunBackground : Color.sunSecondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 5)
-                    .background(on ? list.color : Color.sunSurface)
-                    .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(list.rawValue)
-                .accessibilityValue(on ? "on" : "off")
             }
-            Spacer(minLength: 0)
         }
+    }
+
+    /// Outside the filter: the one switch she reaches for, in words.
+    private var shortlistedButton: some View {
+        let on = shownLists.contains(.shortlisted)
+        return Button {
+            if on { shownLists.remove(.shortlisted) } else { shownLists.insert(.shortlisted) }
+            mapSelectedID = nil
+        } label: {
+            Text(on ? "Hide shortlisted" : "Show shortlisted")
+                .font(.system(size: 12, weight: .medium, design: .serif))
+                .foregroundStyle(Color.sunAccent)
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Walk from the reserved stops (row 4)
@@ -872,7 +904,7 @@ struct TripTodayView: View {
         let unmapped = shown.filter { !$0.hasCoordinates }.count
 
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 14) {
                 Text(title)
                     .font(.system(size: 10, weight: .semibold, design: .serif))
                     .textCase(.uppercase)
@@ -883,12 +915,18 @@ struct TripTodayView: View {
                         .font(.system(size: 11, design: .serif))
                         .foregroundStyle(Color.sunAccent)
                 }
+                if !showFilters { shortlistedButton }
                 filterButton
             }
 
             if showFilters {
-                listSwitches
-                typeToggles(in: pool)
+                VStack(alignment: .leading, spacing: 12) {
+                    listSwitches
+                    typeToggles(in: pool)
+                }
+                .padding(12)
+                .background(Color.sunSurface)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
 
             ZStack(alignment: .topTrailing) {
@@ -975,57 +1013,25 @@ struct TripTodayView: View {
         let present = TripItem.ItemType.allCases.filter { type in
             pool.contains { $0.type == type }
         }
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                // Types first. Legs used to lead, and on a four-leg trip they
-                // filled the row and pushed Restaurant / Hotel / Activity off
-                // the right edge - the toggle she actually reaches for.
+        return VStack(alignment: .leading, spacing: 12) {
+            checkboxGroup("Type") {
                 ForEach(present, id: \.self) { type in
-                    let on = activeTypes.isEmpty || activeTypes.contains(type)
-                    Button {
+                    checkbox(type.rawValue, on: activeTypes.isEmpty || activeTypes.contains(type)) {
                         activeTypes = Self.toggled(type, in: activeTypes, of: Set(present))
                         mapSelectedID = nil
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 10, weight: .semibold))
-                            Image(systemName: type.sfSymbol)
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(type.rawValue)
-                                .font(.system(size: 12, weight: .medium, design: .serif))
-                        }
-                        .foregroundStyle(on ? Color.sunBackground : type.color)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(on ? type.color : Color.sunSurface)
-                        .clipShape(Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(type.rawValue)
-                    .accessibilityValue(on ? "on" : "off")
-                }
-                ForEach(legs, id: \.self) { leg in
-                    let on = activeLegs.isEmpty || activeLegs.contains(leg)
-                    Button {
-                        activeLegs = Self.toggled(leg, in: activeLegs, of: Set(legs))
-                        mapSelectedID = nil
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(leg)
-                                .font(.system(size: 12, weight: .medium, design: .serif))
-                        }
-                            .foregroundStyle(on ? Color.sunBackground : Color(hex: "#818CF8"))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(on ? Color(hex: "#6366F1") : Color.sunSurface)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 1)
+            if legs.count > 1 {
+                checkboxGroup("City") {
+                    ForEach(legs, id: \.self) { leg in
+                        checkbox(leg, on: activeLegs.isEmpty || activeLegs.contains(leg)) {
+                            activeLegs = Self.toggled(leg, in: activeLegs, of: Set(legs))
+                            mapSelectedID = nil
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -4,6 +4,14 @@ Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md]
 
 ## 2026-12-27
 
+### Trip screen: plain check boxes, Show shortlisted button
+
+Elisa, 2026-12-27: "this is still too much. it should only be toggleable by check boxes if i try to filter. uotherwise it should default to showing all except shortlisted. there could be a button that says show shortlisted".
+
+- By default the trip screen shows only two words above the map: Show shortlisted and Filter. No chips.
+- Filter opens a panel of plain check boxes under Show, Type and City. Reset puts the defaults back.
+- Show shortlisted does not count as a filter, so the Filter button stays plain.
+
 ### Travel: four levels, Reserved, Confirmed, Assigned, Shortlisted
 
 Elisa, 2026-12-27: "ok no clearly this cant be right. markets are confirmed. i guess the levels musts be reserved (reservation made and confirmed) confirmed (have to go that day, slotted in for that day) (assigned, could work for that day) and shortlisted which is just not assigned at all to a day". This replaces the three names in the entry below.
