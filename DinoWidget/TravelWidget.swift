@@ -87,7 +87,14 @@ struct TravelWidgetView: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 if let next {
-                    label(next.exact ? "Next up" : "Later today")
+                    HStack(spacing: 5) {
+                        label(next.exact ? "Next up" : "Later today")
+                        Spacer(minLength: 0)
+                        if let confirmed = next.confirmed {
+                            dot(next.tint)
+                            Text(confirmed ? "Confirmed" : "Possibility").font(serif(11)).opacity(0.85)
+                        }
+                    }
                     if let time = next.label { Text(time).font(serif(26, .bold)).lineLimit(1).minimumScaleFactor(0.7) }
                     Text(next.name).font(serif(15)).lineLimit(2)
                 } else {
@@ -103,18 +110,28 @@ struct TravelWidgetView: View {
             Spacer(minLength: 0)
 
             ForEach(Array(later.prefix(day?.hotel == nil ? 4 : 3).enumerated()), id: \.offset) { _, stop in
-                row(stop.symbol, stop.label ?? "", stop.name)
+                row(stop.symbol, stop.label ?? "", stop.name, tint: stop.tint)
             }
-            if let hotel = day?.hotel { row("bed.double.fill", "Tonight", hotel) }
+            if let hotel = day?.hotel { row("bed.double.fill", "Tonight", hotel, tint: day?.hotelTint) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
     }
 
-    private func row(_ symbol: String, _ time: String, _ name: String) -> some View {
+    private func dot(_ hex: String?) -> some View {
+        Circle().fill(Self.color(hex) ?? .white.opacity(0.4)).frame(width: 8, height: 8)
+    }
+
+    private static func color(_ hex: String?) -> Color? {
+        guard let hex, let value = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else { return nil }
+        return Color(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+
+    private func row(_ symbol: String, _ time: String, _ name: String, tint: String?) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Self.gold).widgetAccentable().frame(width: 20)
             Text(time).font(serif(12)).opacity(0.75).lineLimit(1).minimumScaleFactor(0.8).frame(width: 62, alignment: .leading)
+            if tint != nil { dot(tint) }
             Text(name).font(serif(14)).lineLimit(1)
             Spacer(minLength: 0)
         }

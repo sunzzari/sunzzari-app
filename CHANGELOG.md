@@ -14,6 +14,7 @@ Elisa, 2026-12-27: "make a travel only widget for sunzzari app and make it opena
 - The day's order and "next up" come from the same planner as the trip screen (`TripDayPlanner`, `TripTime`), run in the app. The widget only compares times.
 - Opening a trip any other way still starts on All.
 - Fix after the first build (113): the jump to today is taken only by the trip screen in front. Before, a copy of the trip left open under the Home tab could take it, and the tap then landed on All. The 30 second limit on the jump is gone, so a slow connection cannot skip it.
+- Elisa, 2026-12-27: "dont forget to display confirmed and possibility". Every item in the widget now carries the trip screen's status dot (green is Confirmed; blue, orange and the rest are not), and the top card says Confirmed or Possibility. The colors are the trip screen's own, sent by the app.
 - Tap tested in the simulator on a copy that cannot write or send pushes: app closed, trip open on another day, app on another tab. All three land on today with the map in view.
 - Lives in the existing widget extension, so no new id is needed in Apple's developer account.
 
