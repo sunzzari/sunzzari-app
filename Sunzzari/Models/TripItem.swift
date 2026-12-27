@@ -189,6 +189,29 @@ struct TripItem: Identifiable, Codable {
     }
 }
 
+extension TripItem {
+    /// The first clause of a note, capped hard. Cuts at the first sentence end
+    /// or the first separator, so it reads as a fragment rather than a
+    /// truncated sentence.
+    var terseNote: String? {
+        let note = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !note.isEmpty else {
+            // No note: fall back to the venue, which is often the useful bit.
+            let venue = venue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return venue.isEmpty || venue == name ? nil : venue
+        }
+        var fragment = note
+        if let cut = fragment.rangeOfCharacter(from: CharacterSet(charactersIn: ".;\n")) {
+            fragment = String(fragment[fragment.startIndex..<cut.lowerBound])
+        }
+        fragment = fragment.trimmingCharacters(in: .whitespaces)
+        if fragment.count > 62 {
+            fragment = String(fragment.prefix(62)).trimmingCharacters(in: .whitespaces) + "..."
+        }
+        return fragment.isEmpty ? nil : fragment
+    }
+}
+
 private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

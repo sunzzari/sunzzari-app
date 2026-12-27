@@ -9,8 +9,8 @@ nonisolated struct TravelSnapshot: Codable, Equatable, Sendable {
         let symbol: String
         /// Nil in a file written before 2026-12-27: the widget then draws no mark.
         var confirmed: Bool? = nil
-        /// The status color the trip screen uses for this item, as hex.
-        var tint: String? = nil
+        /// What it is, in a few words. Restaurants and activities only.
+        var note: String? = nil
     }
 
     struct Day: Codable, Equatable, Sendable {
@@ -19,7 +19,6 @@ nonisolated struct TravelSnapshot: Codable, Equatable, Sendable {
         let total: Int
         let city: String
         let hotel: String?
-        var hotelTint: String? = nil
         let stops: [Stop]
     }
 

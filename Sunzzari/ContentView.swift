@@ -120,8 +120,9 @@ struct ContentView: View {
             await syncWeeklyBestOfFromDelivered()
             await syncStoriesIntoInbox()
             await syncBadgeFromInbox()
-            await TravelWidgetSync.refresh()
         }
+        // Its own task: the widget's day must not wait behind the checks above.
+        .task { await TravelWidgetSync.refresh() }
         .task {
             // Reopen the trip screen she was last on. Reads the on-disk trip
             // cache, so this works with no signal, and does nothing at all if
@@ -141,6 +142,7 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                Task { await TravelWidgetSync.refresh() }
                 Task {
                     await BoopService.shared.checkForBoops()
                     await ThoughtActionService.shared.checkForNewEntries()
@@ -148,7 +150,6 @@ struct ContentView: View {
                     await syncStoriesIntoInbox()
                     await DailySetupService.shared.runDailySetup()
                     await syncBadgeFromInbox()
-                    await TravelWidgetSync.refresh()
                 }
             }
         }

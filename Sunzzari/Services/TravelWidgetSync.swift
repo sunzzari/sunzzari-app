@@ -26,10 +26,11 @@ enum TravelWidgetSync {
             let stops = (plan.timeline + plan.anytime).filter { $0.item.type != .hotel }.map {
                 TravelSnapshot.Stop(name: $0.item.name, label: $0.time.label, minute: $0.time.sortKey,
                                     exact: $0.time.exact, symbol: ($0.item.type ?? .other).sfSymbol,
-                                    confirmed: $0.item.status == .confirmed, tint: $0.item.status?.colorHex)
+                                    confirmed: $0.item.status == .confirmed,
+                                    note: $0.item.type == .restaurant || $0.item.type == .activity ? $0.item.terseNote : nil)
             }
             return .init(date: plan.dateString, number: plan.dayNumber, total: plan.totalDays,
-                         city: plan.legCity, hotel: plan.hotel?.name, hotelTint: plan.hotel?.status?.colorHex, stops: stops)
+                         city: plan.legCity, hotel: plan.hotel?.name, stops: stops)
         }
         commit(snapshot)
     }

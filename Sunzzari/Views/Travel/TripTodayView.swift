@@ -631,7 +631,7 @@ struct TripTodayView: View {
                     // sentence fragment or less." The full note is one tap away
                     // in the detail sheet, so nothing is lost, it is just not
                     // in the way when she is scanning the day.
-                    if let fragment = terseNote(item) {
+                    if let fragment = item.terseNote {
                         Text(fragment)
                             .font(.system(size: 12, design: .serif))
                             .foregroundStyle(Color.sunText.opacity(0.6))
@@ -881,27 +881,6 @@ struct TripTodayView: View {
     }
 
     // MARK: - Shared bits
-
-    /// The first clause of a note, capped hard. Cuts at the first sentence end
-    /// or the first separator, so it reads as a fragment rather than a
-    /// truncated sentence.
-    private func terseNote(_ item: TripItem) -> String? {
-        let note = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !note.isEmpty else {
-            // No note: fall back to the venue, which is often the useful bit.
-            let venue = item.venue.trimmingCharacters(in: .whitespacesAndNewlines)
-            return venue.isEmpty || venue == item.name ? nil : venue
-        }
-        var fragment = note
-        if let cut = fragment.rangeOfCharacter(from: CharacterSet(charactersIn: ".;\n")) {
-            fragment = String(fragment[fragment.startIndex..<cut.lowerBound])
-        }
-        fragment = fragment.trimmingCharacters(in: .whitespaces)
-        if fragment.count > 62 {
-            fragment = String(fragment.prefix(62)).trimmingCharacters(in: .whitespaces) + "..."
-        }
-        return fragment.isEmpty ? nil : fragment
-    }
 
     private func locationLine(_ item: TripItem) -> String? {
         if !item.address.isEmpty { return item.address }
