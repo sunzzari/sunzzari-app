@@ -5,7 +5,6 @@ import CoreLocation
 struct ItemDetailSheet: View {
     let item: TripItem
     let userLocation: CLLocation?
-    /// The trip screen passes these; without them the sheet has no Visited button.
     var isVisited: Bool = false
     var onToggleVisited: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
@@ -139,15 +138,13 @@ struct ItemDetailSheet: View {
 
                     Divider().overlay(Color.white.opacity(0.1))
 
-                    // Visited: the same tick as on the day's rows, for a place
-                    // reached from the map.
                     if let onToggleVisited {
                         Button {
                             onToggleVisited()
                             dismiss()
                         } label: {
                             Label(
-                                isVisited ? "Visited - tap to undo" : "Mark visited",
+                                "Visited",
                                 systemImage: isVisited ? "checkmark.square.fill" : "square"
                             )
                             .font(.system(.subheadline, design: .serif, weight: .medium))

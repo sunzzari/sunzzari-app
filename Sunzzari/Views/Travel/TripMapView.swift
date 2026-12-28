@@ -19,6 +19,7 @@ final class TripMapBridge {
     weak var mapView: MKMapView?
     /// The map's `topCover`, kept here so `focus` knows what is hidden.
     var topCover: CGFloat = 0
+    var bottomCover: CGFloat = 110
 
     /// Default: fit only item annotations, ignoring the user-location dot.
     /// Pass includeUser=true (Near Me active) to keep the user dot in frame.
@@ -69,7 +70,7 @@ final class TripMapBridge {
             x: b.minX + 20,
             y: b.minY + topCover + 20,
             width: b.width - 40,
-            height: max(b.height - topCover - 20 - 110, 1)
+            height: max(b.height - topCover - 20 - bottomCover, 1)
         )
     }
 
@@ -133,15 +134,9 @@ final class TripMapBridge {
         mv.setVisibleMapRect(rect.insetBy(dx: -dx, dy: -dy), animated: true)
     }
 
-    /// Selects the pin with the given item ID after a short delay, so the pan
-    /// from `focus` can finish. Must be called AFTER panTo / focus.
-    ///
-    /// Keeping her zoom can leave the place inside a bubble, where selecting it
-    /// shows nothing. It used to zoom in, halving the view up to four times,
-    /// until the pin stood alone. Elisa, 2026-12-28: "whatever i click (items)
-    /// should burst the bubble and show me the title and allow me to link to
-    /// map". Now the pin is lifted out of its bubble where it stands, at her
-    /// zoom, and its callout opens: the name, a Maps button, and the (i).
+    /// Selects the pin with the given item ID once the pan from `focus` has
+    /// finished. Call after panTo / focus. A pin inside a bubble is lifted out
+    /// of it where it stands, at her zoom, so its callout can open.
     func selectPin(id: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
             guard let mv = self?.mapView,
@@ -214,6 +209,14 @@ struct TripMKMap: UIViewRepresentable {
     // map and grow, so it passes their height.
     var topCover: CGFloat = 0
 
+    // How much of the bottom of the map is hidden. The default is the tab bar
+    // over a full-screen map; a map that ends above the tab bar passes less.
+    var bottomCover: CGFloat = 110
+
+    // How far the map sits in from the screen's sides. MapKit keeps a callout
+    // inside the screen, not inside the map, so an inset map says how much.
+    var sideInset: CGFloat = 0
+
     // A bubble takes the colour most of its pins have, instead of amber. Around
     // Town asks for it so its colour legend means something on a bubble too;
     // a trip keeps amber.
@@ -250,6 +253,10 @@ struct TripMKMap: UIViewRepresentable {
             ),
             animated: false
         )
+        if sideInset > 0 {
+            map.insetsLayoutMarginsFromSafeArea = false
+            map.layoutMargins = UIEdgeInsets(top: 8, left: 8 + sideInset, bottom: 8, right: 8 + sideInset)
+        }
         map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: "tripItem")
         map.register(
             MKMarkerAnnotationView.self,
@@ -273,6 +280,7 @@ struct TripMKMap: UIViewRepresentable {
         coordinator.styleFor = styleFor
         coordinator.bubblesTakePinColor = bubblesTakePinColor
         bridge.topCover = topCover
+        bridge.bottomCover = bottomCover
 
         // Sync annotations
         let existing = Set(map.annotations.compactMap { ($0 as? TripItemAnnotation)?.item.id })
@@ -386,8 +394,8 @@ struct TripMKMap: UIViewRepresentable {
                 view.alpha = 1
             } else if let style = styleFor?(ta.item) {
                 view.markerTintColor = UIColor(style.color)
-                view.alpha = style.alpha
-                // The glyph can change while the pin is up (a Visited tick).
+                // The callout is drawn inside the pin and would fade with it.
+                view.alpha = isSelected ? 1 : style.alpha
                 view.glyphImage = UIImage(systemName: style.glyph)
             } else {
                 view.markerTintColor = UIColor(ta.item.status == nil ? Color(hex: TripItem.ItemStatus.researching.colorHex) : ta.item.listColor)
@@ -404,6 +412,10 @@ struct TripMKMap: UIViewRepresentable {
             }
         } else {
             map.selectedAnnotations.forEach { map.deselectAnnotation($0, animated: false) }
+        }
+        // Only the selected pin stands outside its bubble.
+        if let burst = coordinator.burstID, burst != selectedID {
+            coordinator.burst(id: nil, in: map)
         }
     }
 
@@ -471,19 +483,18 @@ struct TripMKMap: UIViewRepresentable {
         }
 
         /// Which bubble group a pin may join: every pin's when the map is
-        /// crowded, otherwise only the pins at its own spot, if any. The one
-        /// pin she picked from a list joins none, so it stands outside its bubble.
+        /// crowded, otherwise only the pins at its own spot, if any. The burst
+        /// pin joins none.
         func clusteringIdentifier(for item: TripItem) -> String? {
             if item.id == burstID { return nil }
             return bubbling ? "tripItem" : sharedSpot[item.id]
         }
 
-        /// The pin lifted out of its bubble because she picked it from a list.
         private(set) var burstID: String?
 
-        /// Takes one pin out of its bubble without moving the map, and puts the
-        /// pin lifted out before it back. MapKit only regroups a pin when it is
-        /// added, so each is taken off and put back; `viewFor` gives it its group.
+        /// Lifts one pin out of its bubble and returns the previous one to its
+        /// own. MapKit only regroups a pin when it is added, so each is taken
+        /// off and put back.
         func burst(id: String?, in mapView: MKMapView) {
             guard id != burstID else { return }
             let affected = Set([burstID, id].compactMap { $0 })
@@ -580,8 +591,6 @@ struct TripMKMap: UIViewRepresentable {
                      calloutAccessoryControlTapped control: UIControl) {
             guard let ta = view.annotation as? TripItemAnnotation else { return }
             if control === view.leftCalloutAccessoryView {
-                // The place itself, at the pin she tapped (a branch opens the
-                // branch). No route is started: she picks walk, transit or drive there.
                 let place = MKMapItem(placemark: MKPlacemark(coordinate: ta.coordinate))
                 place.name = ta.item.name
                 place.openInMaps()
@@ -657,13 +666,25 @@ struct TripMKMap: UIViewRepresentable {
             let info = UIButton(type: .detailDisclosure)
             info.tintColor = UIColor(Color.sunAccent)
             v.rightCalloutAccessoryView = info
-            // Left of the name: open this place in Apple Maps.
             let maps = UIButton(type: .system)
             maps.setImage(UIImage(systemName: "map.fill"), for: .normal)
             maps.tintColor = UIColor(Color.sunAccent)
             maps.frame = CGRect(x: 0, y: 0, width: 36, height: 36)
             maps.accessibilityLabel = "Open in Maps"
             v.leftCalloutAccessoryView = maps
+            // The second line as a width-capped label: MapKit sizes a callout to
+            // its text, and a long note made it wider than an inset map.
+            if let line = ta.subtitle {
+                let detail = UILabel()
+                detail.text = line
+                detail.numberOfLines = 2
+                detail.font = .preferredFont(forTextStyle: .footnote)
+                detail.textColor = .secondaryLabel
+                detail.widthAnchor.constraint(lessThanOrEqualToConstant: 210).isActive = true
+                v.detailCalloutAccessoryView = detail
+            } else {
+                v.detailCalloutAccessoryView = nil
+            }
 
             // Color = AI-highlighted (blue) > caller's style > STATUS color.
             // Glyph = caller's style, else TYPE.
@@ -673,7 +694,7 @@ struct TripMKMap: UIViewRepresentable {
                 v.alpha = 1
             } else if let style {
                 v.markerTintColor = UIColor(style.color)
-                v.alpha = style.alpha
+                v.alpha = ta.item.id == selectedID ? 1 : style.alpha
             } else {
                 v.markerTintColor = UIColor(ta.item.status == nil ? Color(hex: TripItem.ItemStatus.researching.colorHex) : ta.item.listColor)
                 v.alpha = 1
@@ -786,6 +807,7 @@ struct TripMKMap: UIViewRepresentable {
             view.layer.shadowRadius = 8
             view.layer.shadowOpacity = 0.7
             view.layer.shadowOffset = .zero
+            view.alpha = 1
 
             guard !isUpdating else { return }
             if let ta = view.annotation as? TripItemAnnotation {
@@ -798,11 +820,14 @@ struct TripMKMap: UIViewRepresentable {
                 view.transform = .identity
             }
             view.layer.shadowOpacity = 0
+            if let ta = view.annotation as? TripItemAnnotation, let style = styleFor?(ta.item),
+               !highlightedItemIds.contains(ta.item.id) {
+                view.alpha = style.alpha
+            }
 
             guard !isUpdating else { return }
             selectedID = nil
-            // She let go of the pin: it rejoins its bubble. Not inside this
-            // callback, where MapKit is still changing the selection.
+            // Not inside this callback: MapKit is still changing the selection.
             if let ta = view.annotation as? TripItemAnnotation, ta.item.id == burstID {
                 let id = ta.item.id
                 DispatchQueue.main.async { [weak self, weak mapView] in

@@ -29,15 +29,11 @@ struct TripItem: Identifiable, Codable {
     /// A chain's other branches, from the travel map server. Each is drawn as
     /// its own pin that opens this item.
     var branches: [Branch]? = nil
-    /// Notion `Visited On`: the day she actually went, yyyy-MM-dd in the trip's
-    /// time zone. Nil means not visited. Elisa, 2026-12-28: "i should be able to
-    /// check 'vistited' and then it greys out and you keep track of them for the
-    /// recaps". The recap reads this field at the end of the trip.
+    /// Notion `Visited On`, yyyy-MM-dd in the trip's time zone. Nil is not visited.
     var visitedOn: String? = nil
 
     var isVisited: Bool { visitedOn != nil }
 
-    /// Something she can have been to. A flight or a rental car is not a place.
     var canBeVisited: Bool {
         switch type {
         case .flight?, .train?, .ferry?, .carRental?: return false

@@ -398,10 +398,8 @@ final class TravelService: @unchecked Sendable {
         return moved
     }
 
-    /// Ticks or unticks Visited (Elisa, 2026-12-28). Writes only `Visited On`:
-    /// Status, the dates and Reservation Made are never touched, so a tick can
-    /// not move an item between her lists. `day` nil clears it. Read back before
-    /// it counts, like every other write here.
+    /// Writes only `Visited On`, so a tick can never move an item between
+    /// lists. `day` nil clears it. Read back before it counts.
     func setVisited(_ item: TripItem, tripId: String, on day: String?) async throws -> TripItem {
         let id = TripItem.placeID(of: item.id)
         let value: Any
@@ -426,7 +424,6 @@ final class TravelService: @unchecked Sendable {
         guard saved.visitedOn == day else {
             throw TripItemWriteError.readBackFailed("Visited On is \(saved.visitedOn ?? "blank")")
         }
-        // The next load must ask Notion again, not hand back the list from before the tick.
         invalidateItems(tripId: tripId)
         return saved
     }
