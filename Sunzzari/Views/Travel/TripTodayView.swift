@@ -304,8 +304,8 @@ struct TripTodayView: View {
                         if !day.needsBooking.isEmpty { needsBookingCard(day.needsBooking) }
                         if let hotel = day.hotel { sleepingCard(hotel) }
 
-                        confirmedSection(day)
-                        candidatesSection(day)
+                        dayList(day)
+                        shortlistedSection(day)
                         tomorrowSection()
                     } else {
                         unmappedSection
@@ -562,41 +562,80 @@ struct TripTodayView: View {
         .buttonStyle(.plain)
     }
 
-    /// What is settled today, first under the map: Reserved (booked), then Confirmed (going, nothing to book).
+    private struct DayRow: Identifiable {
+        let planned: TripDayPlanner.PlannedItem
+        /// False where the row above already carries the same time word.
+        let writesTime: Bool
+        /// Under the time word of the first of several assigned places that share it.
+        let note: String?
+        var id: String { planned.id }
+    }
+
+    /// The day as the Travel widget lists it: one list in time order, a time word
+    /// written once for the assigned places that share it.
+    private func dayRows(_ day: TripDayPlanner.DayPlan) -> [DayRow] {
+        let stops = TravelWidgetSync.widgetOrder(day.scheduled).filter { matches($0.item) }
+        func slot(_ planned: TripDayPlanner.PlannedItem) -> String? {
+            planned.item.status == .confirmed ? nil : (planned.time.label ?? "").lowercased()
+        }
+        return stops.indices.map { index in
+            let planned = stops[index]
+            guard let key = slot(planned) else { return DayRow(planned: planned, writesTime: true, note: nil) }
+            let follows = index > 0 && slot(stops[index - 1]) == key
+            let leads = !follows && index + 1 < stops.count && slot(stops[index + 1]) == key
+            return DayRow(planned: planned, writesTime: !follows, note: leads ? "possibilities" : nil)
+        }
+    }
+
     @ViewBuilder
-    private func confirmedSection(_ day: TripDayPlanner.DayPlan) -> some View {
-        let settled = day.scheduled.filter { $0.item.status == .confirmed && matches($0.item) }
-        let reserved = settled.filter { $0.item.list == .reserved }
-        let going = settled.filter { $0.item.list == .confirmed }
-        let showsTime = settled.contains { $0.time.label != nil }
+    private func dayList(_ day: TripDayPlanner.DayPlan) -> some View {
+        let rows = dayRows(day)
+        let showsTime = rows.contains { $0.planned.time.label != nil }
         let dayDone = day.dateString < tripToday
 
-        if shownLists.contains(.reserved) {
-            VStack(alignment: .leading, spacing: 0) {
-                listHeading(.reserved)
-                if reserved.isEmpty {
-                    Text("Nothing reserved today.")
-                        .font(.system(.subheadline, design: .serif))
-                        .foregroundStyle(Color.sunSecondary)
-                        .padding(.top, 4)
-                } else {
-                    ForEach(reserved) { itemRow($0, showsTime: showsTime, dayDone: dayDone) }
-                }
-            }
+        if let moveError {
+            Text(moveError)
+                .font(.system(size: 12, design: .serif))
+                .foregroundStyle(Color(hex: "#EF4444"))
         }
-        if shownLists.contains(.confirmed) && !going.isEmpty {
+        if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                listHeading(.confirmed)
-                ForEach(going) { itemRow($0, showsTime: showsTime, dayDone: dayDone) }
+                legend.padding(.bottom, 4)
+                ForEach(rows) { row in
+                    let settled = row.planned.item.status == .confirmed
+                    if settled {
+                        itemRow(row.planned, showsTime: showsTime, dayDone: dayDone)
+                    } else {
+                        movable(row.planned.item, day: day) {
+                            itemRow(row.planned, showsTime: showsTime, dayDone: false, writesTime: row.writesTime, timeNote: row.note)
+                        }
+                    }
+                }
             }
         }
     }
 
-    /// Assigned (on the day, no reservation) and Shortlisted (no day, kept for the
-    /// whole trip), each under its own name. After the settled lists.
+    /// The level names, each written the way its rows are drawn.
+    private var legend: some View {
+        HStack(spacing: 14) {
+            ForEach([TripList.reserved, .confirmed, .assigned], id: \.self) { list in
+                HStack(spacing: 5) {
+                    Circle().fill(list.color).frame(width: 7, height: 7)
+                    Text(list.rawValue)
+                        .font(.system(size: 10, weight: list == .reserved ? .bold : .regular, design: .serif))
+                        .textCase(.uppercase)
+                        .kerning(0.9)
+                        .foregroundStyle(Color.sunText.opacity(list == .assigned ? 0.6 : 1))
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Shortlisted (no day, kept for the whole trip), after the day's list.
     @ViewBuilder
-    private func candidatesSection(_ day: TripDayPlanner.DayPlan) -> some View {
-        let rest = day.scheduled.filter { $0.item.status != .confirmed && matches($0.item) }
+    private func shortlistedSection(_ day: TripDayPlanner.DayPlan) -> some View {
         let walks = walkTimes(day)
         let others = day.options.filter(matches).sorted { a, b in
             switch (walks[a.id], walks[b.id]) {
@@ -608,22 +647,8 @@ struct TripTodayView: View {
                 return false
             }
         }
-        let showsTime = rest.contains { $0.time.label != nil }
         let measured = !walks.isEmpty
 
-        if let moveError {
-            Text(moveError)
-                .font(.system(size: 12, design: .serif))
-                .foregroundStyle(Color(hex: "#EF4444"))
-        }
-        if !rest.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                listHeading(.assigned)
-                ForEach(rest) { planned in
-                    movable(planned.item, day: day) { itemRow(planned, showsTime: showsTime, dayDone: false) }
-                }
-            }
-        }
         if !others.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 listHeading(.shortlisted)
@@ -783,27 +808,29 @@ struct TripTodayView: View {
 
     @ViewBuilder
     private func movable<Row: View>(_ item: TripItem, day: TripDayPlanner.DayPlan, @ViewBuilder row: () -> Row) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: 2) {
             row()
             if TravelService.canMove(item) {
                 let toAssigned = item.list == .shortlisted
                 Button { move(item, toAssigned ? .toAssigned(day: day.dateString) : .toShortlisted) } label: {
-                    Group {
+                    VStack(spacing: 1) {
                         if movingID == item.id {
-                            ProgressView().tint(Color.sunAccent)
+                            ProgressView().tint(Color.sunAccent).frame(height: 18)
                         } else {
-                            Label(toAssigned ? "Assign" : "Shortlist", systemImage: toAssigned ? "arrow.up" : "arrow.down")
-                                .font(.system(size: 11, weight: .semibold, design: .serif))
-                                .foregroundStyle(toAssigned ? TripList.assigned.color : TripList.shortlisted.color)
+                            Image(systemName: toAssigned ? "arrow.up" : "arrow.down")
+                                .font(.system(size: 14, weight: .semibold))
+                                .frame(height: 18)
                         }
+                        Text(toAssigned ? "Assign" : "Shortlist")
+                            .font(.system(size: 9, weight: .medium, design: .serif))
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.sunSurface)
-                    .clipShape(Capsule())
+                    .foregroundStyle(toAssigned ? TripList.assigned.color : TripList.shortlisted.color)
+                    .frame(width: 48, height: 40)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(movingID != nil)
+                .accessibilityLabel("\(toAssigned ? "Assign" : "Shortlist"), \(item.name)")
             }
         }
     }
@@ -822,32 +849,47 @@ struct TripTodayView: View {
         }
     }
 
-    private func itemRow(_ planned: TripDayPlanner.PlannedItem, showsTime: Bool, dayDone: Bool, extra: String? = nil) -> some View {
+    private func itemRow(
+        _ planned: TripDayPlanner.PlannedItem,
+        showsTime: Bool,
+        dayDone: Bool,
+        extra: String? = nil,
+        writesTime: Bool = true,
+        timeNote: String? = nil
+    ) -> some View {
         let item = planned.item
-        let done = dayDone && item.status == .confirmed
+        let settled = item.status == .confirmed
+        let done = dayDone && settled
         let visited = item.isVisited
         return HStack(alignment: .center, spacing: 4) {
           Button { select(item) } label: {
             HStack(alignment: .top, spacing: 8) {
                 if showsTime {
-                    // A rough word renders as the word, in a dimmer style. It
-                    // is never shown as the clock time it was anchored to.
-                    Text(planned.time.label ?? "")
-                        .font(.system(size: planned.time.exact ? 13 : 11, weight: .regular, design: .serif))
-                        .foregroundStyle(planned.time.exact ? Color.sunText : Color.sunSecondary)
-                        .monospacedDigit()
-                        .frame(width: 62, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(writesTime ? planned.time.label ?? "" : "")
+                            .font(.system(size: settled ? 13 : 11, weight: .regular, design: .serif))
+                            .foregroundStyle(settled ? Color.sunText.opacity(0.85) : Color.sunSecondary)
+                            .monospacedDigit()
+                        if let timeNote {
+                            Text(timeNote)
+                                .font(.system(size: 9, design: .serif))
+                                .foregroundStyle(Color.sunSecondary.opacity(0.8))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                    .frame(width: 62, alignment: .leading)
                 }
 
                 Circle()
                     .fill(item.status == nil || visited ? Color.sunSecondary : item.listColor)
                     .frame(width: 8, height: 8)
-                    .padding(.top, 6)
+                    .padding(.top, settled ? 7 : 5)
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.name)
-                        .font(.system(size: 15, weight: .semibold, design: .serif))
-                        .foregroundStyle(Color.sunText)
+                        .font(.system(size: settled ? 17 : 14, weight: item.list == .reserved ? .bold : .regular, design: .serif))
+                        .foregroundStyle(Color.sunText.opacity(settled ? 1 : 0.75))
                         .strikethrough(done, color: Color.sunSecondary)
                         .multilineTextAlignment(.leading)
                     if let visitedOn = item.visitedOn {
@@ -886,7 +928,8 @@ struct TripTodayView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, settled ? 8 : 4)
+            .contentShape(Rectangle())
             .opacity(done || visited ? 0.4 : 1)
           }
           .buttonStyle(.plain)
@@ -978,6 +1021,13 @@ struct TripTodayView: View {
         let visitedIDs = Set(items.filter(\.isVisited).map(\.id))
         // One pin per item, plus one per chain branch (the server decides both).
         let annotations = shown.flatMap(\.mapAnnotations)
+        // The map frames Reserved, Confirmed and Assigned. Shortlisted pins are drawn on
+        // that view and never move it, unless they are the only pins. A flight's pin
+        // sits an ocean away, so it is left out of the frame when anything else is on it.
+        let settledPins = annotations.filter { $0.item.list != .shortlisted }
+        let groundPins = settledPins.filter { $0.item.type != .flight }
+        let settledIDs = Set((groundPins.isEmpty ? settledPins : groundPins).map(\.item.id))
+        let framedLists = settledIDs.isEmpty ? shownLists : shownLists.subtracting([.shortlisted])
         let unmapped = shown.filter { !$0.hasCoordinates }.count
 
         VStack(alignment: .leading, spacing: 8) {
@@ -1009,7 +1059,7 @@ struct TripTodayView: View {
             ZStack(alignment: .topTrailing) {
                 TripMKMap(
                     annotations: annotations,
-                    filterKey: "\(scopeKey)|\(activeTypes.map(\.rawValue).sorted().joined(separator: ","))|\(activeLegs.sorted().joined(separator: ","))|\(shownLists.map(\.rawValue).sorted().joined(separator: ","))|\(nearMe)|\(searchQuery)|\((assistantResponse?.matchedItemIds ?? []).joined(separator: ","))",
+                    filterKey: "\(scopeKey)|\(activeTypes.map(\.rawValue).sorted().joined(separator: ","))|\(activeLegs.sorted().joined(separator: ","))|\(framedLists.map(\.rawValue).sorted().joined(separator: ","))|\(nearMe)|\(searchQuery)|\((assistantResponse?.matchedItemIds ?? []).joined(separator: ","))",
                     selectedID: $mapSelectedID,
                     bridge: mapBridge,
                     // A branch pin opens its own item, not a copy of it.
@@ -1028,21 +1078,24 @@ struct TripTodayView: View {
                     // TripMKMap and just needed wiring here.
                     highlightedItemIds: Set(assistantResponse?.matchedItemIds ?? []),
                     styleFor: { pin in
+                        let settled = pin.list != .shortlisted
                         if visitedIDs.contains(TripItem.placeID(of: pin.id)) {
-                            return MapPinStyle(color: Color(uiColor: .systemGray), glyph: "checkmark", alpha: 0.6)
+                            return MapPinStyle(color: Color(uiColor: .systemGray), glyph: "checkmark", alpha: 0.6, raised: settled)
                         }
                         return MapPinStyle(
                             color: pin.status == nil ? Color(hex: TripItem.ItemStatus.researching.colorHex) : pin.listColor,
-                            glyph: (pin.type ?? .other).sfSymbol
+                            glyph: (pin.type ?? .other).sfSymbol,
+                            raised: settled
                         )
                     },
+                    fitScopeIDs: settledIDs.isEmpty ? nil : settledIDs,
                     bottomCover: 20,
                     sideInset: 16
                 )
                 .frame(height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
 
-                Button { mapBridge.fitAll() } label: {
+                Button { mapBridge.fitToIDs(settledIDs, in: annotations.map(\.item)) } label: {
                     Image(systemName: "scope")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.sunAccent)
@@ -1267,11 +1320,9 @@ struct TripTodayView: View {
         // Only the copy in front may take the jump; a copy under another tab would swallow it.
         guard didFirstLoad, TravelResume.isVisible(screenToken), TravelResume.takeToday(tripID: trip.id) else { return }
         if let index = plans.firstIndex(where: { $0.dateString == tripToday }) { selection = .day(index) }
-        // The widget's "N shortlisted in <city>" line opens the map on those places alone;
-        // the rest of the widget opens it on all three lists.
-        let shortlistedOnly = TravelResume.takeShortlisted()
-        shownLists = shortlistedOnly ? [.shortlisted] : Self.defaultLists
-        showFilters = shortlistedOnly
+        // The widget's "N shortlisted in <city>" line opens the map with Shortlisted switched on.
+        shownLists = TravelResume.takeShortlisted() ? Self.defaultLists.union([.shortlisted]) : Self.defaultLists
+        showFilters = false
         mapSelectedID = nil
     }
 

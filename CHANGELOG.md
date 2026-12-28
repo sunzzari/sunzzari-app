@@ -4,6 +4,27 @@ Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md]
 
 ## 2026-12-28
 
+### Trip screen: the day is listed the way the Travel widget lists it
+
+- One list in time order under the locked map, in place of the Reserved, Confirmed and Assigned sections. It uses the widget's own order, so a "daytime" place sits before the evening.
+- Reserved is larger and bold, Confirmed larger and regular, Assigned smaller and dimmer. A line above the list names the three, each beside its pin colour.
+- Assigned places that share a time word (Lunch, Morning) carry the word once, with "possibilities" under it. Each place is still its own row: a tap opens it on the map, and it keeps its Visited box.
+- The Shortlist and Assign buttons are a small arrow with the word under it, the size of the Visited box, so a place name fits on one line.
+- "Nothing reserved today." is no longer written.
+- The map's opening frame and its reset button leave out flight pins when the day or trip has other places. All used to open on the Atlantic; it now opens on Salzburg and Vienna.
+- Around Town: no change.
+- Checked on an iPhone 18 Pro simulator with a test copy that writes nothing to Notion: today and Dec 31, row taps, pinch zoom then a row tap, the reset button, Shortlisted on and off, All. Not checked: the Filter panel open, a real Visited save, the widget's shortlisted line.
+
+### Trip screen: Shortlisted no longer hides the day's places
+
+- The map frames Reserved, Confirmed and Assigned. Switching Shortlisted on draws those pins on the same view and no longer zooms out to far shortlisted places, which had piled the day's pins under the yellow ones.
+- Where pins overlap, Reserved, Confirmed and Assigned are drawn above Shortlisted.
+- The round reset button on the map frames the same three lists.
+- The widget's shortlisted line opens the map with Shortlisted switched on beside the other three, not alone.
+- A day with only shortlisted places still frames those.
+- Around Town: no change. The draw-above rule is an option only the trip screen passes.
+- Checked on an iPhone 18 Pro simulator with a test copy that writes nothing to Notion. The widget line was not opened on screen.
+
 ### Trip screen: Visited ticks, a locked map, and a tap that bursts the bubble
 
 - **Visited.** Every place row on a day (not flights, trains, ferries or rental cars) has a Visited box. Ticking it greys the row, adds "visited Dec 28" and turns the pin grey with a tick. The row stays on screen, greyed. Unticking puts it back. The place's detail sheet has the same button.

@@ -11,6 +11,12 @@ struct MapPinStyle {
     let glyph: String
     /// Been-there places read as done without going invisible.
     var alpha: CGFloat = 1.0
+    /// Drawn over the pins that are not raised, where they overlap.
+    var raised = false
+
+    var zPriority: MKAnnotationViewZPriority {
+        raised ? MKAnnotationViewZPriority(rawValue: 600) : .defaultUnselected
+    }
 }
 
 // MARK: - Bridge (SwiftUI -> UIKit imperative calls)
@@ -397,6 +403,7 @@ struct TripMKMap: UIViewRepresentable {
                 // The callout is drawn inside the pin and would fade with it.
                 view.alpha = isSelected ? 1 : style.alpha
                 view.glyphImage = UIImage(systemName: style.glyph)
+                view.zPriority = style.zPriority
             } else {
                 view.markerTintColor = UIColor(ta.item.status == nil ? Color(hex: TripItem.ItemStatus.researching.colorHex) : ta.item.listColor)
             }
@@ -695,6 +702,7 @@ struct TripMKMap: UIViewRepresentable {
             } else if let style {
                 v.markerTintColor = UIColor(style.color)
                 v.alpha = ta.item.id == selectedID ? 1 : style.alpha
+                v.zPriority = style.zPriority
             } else {
                 v.markerTintColor = UIColor(ta.item.status == nil ? Color(hex: TripItem.ItemStatus.researching.colorHex) : ta.item.listColor)
                 v.alpha = 1
