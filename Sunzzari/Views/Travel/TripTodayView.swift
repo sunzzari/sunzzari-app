@@ -284,9 +284,9 @@ struct TripTodayView: View {
             .padding(.top, 10)
             .padding(.bottom, 8)
 
-            // Above the list, not in it: the row she ticked can be far down.
-            if let visitError {
-                Text(visitError)
+            // Above the list, not in it: the row she tapped can be far down.
+            ForEach([visitError, moveError].compactMap { $0 }, id: \.self) { message in
+                Text(message)
                     .font(.system(size: 12, design: .serif))
                     .foregroundStyle(Color(hex: "#EF4444"))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -593,11 +593,6 @@ struct TripTodayView: View {
         let showsTime = rows.contains { $0.planned.time.label != nil }
         let dayDone = day.dateString < tripToday
 
-        if let moveError {
-            Text(moveError)
-                .font(.system(size: 12, design: .serif))
-                .foregroundStyle(Color(hex: "#EF4444"))
-        }
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 legend.padding(.bottom, 4)
@@ -843,7 +838,11 @@ struct TripTodayView: View {
                 _ = try await TravelService.shared.move(item, tripId: trip.id, move)
                 await load(force: true)
             } catch {
-                moveError = "\(item.name): \(error.localizedDescription)"
+                if case TravelService.TripItemWriteError.offline = error {
+                    moveError = "Not saved, no connection: \(item.name)"
+                } else {
+                    moveError = "\(item.name): \(error.localizedDescription)"
+                }
             }
             movingID = nil
         }
@@ -866,7 +865,7 @@ struct TripTodayView: View {
             HStack(alignment: .top, spacing: 8) {
                 if showsTime {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(writesTime ? planned.time.label ?? "" : "")
+                        Text(writesTime ? planned.time.label ?? (settled ? "" : "Any time") : "")
                             .font(.system(size: settled ? 13 : 11, weight: .regular, design: .serif))
                             .foregroundStyle(settled ? Color.sunText.opacity(0.85) : Color.sunSecondary)
                             .monospacedDigit()

@@ -4,6 +4,14 @@ Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md]
 
 ## 2026-12-28
 
+### Trip screen: a failed Assign or Shortlist says so under the map
+
+- When moving a place to the day or back to Shortlisted does not save, the message now sits under the locked map, beside the Visited one. It was written above the day list, out of sight when the place tapped was far down.
+- With no connection it reads "Not saved, no connection: <place>".
+- An Assigned place with no time reads "Any time" in the time column, as the Travel widget writes it.
+- Around Town: no change.
+- Checked on an iPhone 18 Pro simulator with a test copy that writes nothing to Notion: the message after a blocked Assign, the Filter panel open, Shortlisted switched on from the Filter box, the Assign buttons, and a pin tapped on Elisa's Map. Not checked: "Any time" on screen (no such place today), a real save.
+
 ### Trip screen: the day is listed the way the Travel widget lists it
 
 - One list in time order under the locked map, in place of the Reserved, Confirmed and Assigned sections. It uses the widget's own order, so a "daytime" place sits before the evening.
