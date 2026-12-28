@@ -202,7 +202,7 @@ final class TravelService: @unchecked Sendable {
         return apply(answer.pins, to: items)
     }
 
-    // MARK: - Create a trip item (the only write path in this service)
+    // MARK: - Create a trip item (writes: create, move, setVisited)
 
     enum TripItemWriteError: LocalizedError {
         case offline
@@ -398,6 +398,39 @@ final class TravelService: @unchecked Sendable {
         return moved
     }
 
+    /// Ticks or unticks Visited (Elisa, 2026-12-28). Writes only `Visited On`:
+    /// Status, the dates and Reservation Made are never touched, so a tick can
+    /// not move an item between her lists. `day` nil clears it. Read back before
+    /// it counts, like every other write here.
+    func setVisited(_ item: TripItem, tripId: String, on day: String?) async throws -> TripItem {
+        let id = TripItem.placeID(of: item.id)
+        let value: Any
+        if let day { value = ["start": day] } else { value = NSNull() }
+        var request = URLRequest(url: URL(string: "\(baseURL)/pages/\(id)")!)
+        request.httpMethod = "PATCH"
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["properties": ["Visited On": ["date": value]]])
+
+        let response: URLResponse
+        do {
+            (_, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw TripItemWriteError.offline
+        }
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw TripItemWriteError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        guard let saved = try await fetchSingleItem(pageID: id, tripId: tripId) else {
+            throw TripItemWriteError.readBackFailed("could not re-read the item")
+        }
+        guard saved.visitedOn == day else {
+            throw TripItemWriteError.readBackFailed("Visited On is \(saved.visitedOn ?? "blank")")
+        }
+        // The next load must ask Notion again, not hand back the list from before the tick.
+        invalidateItems(tripId: tripId)
+        return saved
+    }
+
     /// Exact-match a leg by name for the given trip. Returns nil rather than
     /// guessing, and NEVER creates a leg.
     private func matchingLegID(tripId: String, legCity: String) async -> String? {
@@ -556,7 +589,8 @@ final class TravelService: @unchecked Sendable {
                 bookedVia:           extractRichText(from: props["Booked Via"]) ?? "",
                 reservationRequired: checkbox,
                 reservationMade:     (props["Reservation Made"] as? [String: Any])?["checkbox"] as? Bool ?? false,
-                tripRelationID:      linkedId
+                tripRelationID:      linkedId,
+                visitedOn:           extractDateString(from: props["Visited On"]).map { String($0.prefix(10)) }
             )
         }
     }

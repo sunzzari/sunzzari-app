@@ -2,6 +2,23 @@
 
 Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 2026-12-28
+
+### Trip screen: Visited ticks, a locked map, and a tap that bursts the bubble
+
+Elisa, 2026-12-28: "i want you to imrpove the way tthe way the today view on the map works. for example i should be able to check "vistited" and then it greys out and you keep track of them for the recaps. also so it doesnt continue to show. and i want you to lock the map so if i scroll down to view other things i still see the map. also whatever i click (items) should burst the bubble and show me the title and allow me to link to map". Asked which she meant, she chose: saved in Notion, "Grey everywhere", "Map always on top", and of the recap "the recap always comes at the end of the trip. reference the skill. never in the middle of the trip".
+
+**NOT BUILT.** Written without Xcode; `xcodebuild` has not been run on this. Build it before it goes to main.
+
+- **Visited.** Every place row on a day (not flights, trains, ferries or rental cars) has a Visited box on its right. Ticking it greys the row, adds "visited Dec 28", and turns the pin grey with a tick. It stays on every day and on All, greyed, and is never hidden. Unticking puts it back. The same button is in the place's detail sheet, for a place reached from the map.
+- **Where it is kept.** A new Notion date field on Trip Items, `Visited On` (added 2026-12-28): the day of the tick in the trip's time zone, or the day she has open if that day has already come. Blank means not visited. Nothing else is written: Status, the dates and Reservation Made are untouched, so a tick cannot move a place between Reserved, Confirmed, Assigned and Shortlisted. The app reads the field back before the tick counts; with no signal the tick is taken back and the screen says it was not saved.
+- **Recap.** The app only records. It shows no recap during a trip. `/notion-trip-recap` runs at the end of the trip and can read `Visited On` from Trip Items; that skill has not been changed in this pass.
+- **Locked map.** The map now sits fixed under the day strip and only the lists below it scroll. This replaces "only list confirmed things above the map" (2026-09-06): Reserved and Confirmed are the first lists under the map. The map is 260 points high on a day (was 300) and 340 on All. It is one map across a day change and refits, instead of a new one each time.
+- **Tap a row.** The map no longer zooms in step by step to pull a pin out of a bubble. The pin is lifted out of its bubble where it stands, at the zoom she has, and its callout opens with the name. Letting go of the pin puts it back in the bubble. The screen no longer scrolls to the map, since the map is always there.
+- **Link to Maps.** Every pin callout has a map button left of the name. It opens that place in Apple Maps (a chain's branch opens the branch) without starting a route. The (i) on the right still opens the details.
+- **Around Town is affected too** (`TripMKMap` is the one map): its rows burst a bubble the same way instead of zooming, and its callouts get the same Maps button. Its colours and filters are unchanged.
+- Not done, said out loud: the website (`elisa-travel-map`) and the Travel widget do not read `Visited On` yet. `TripDayPlanner` and `walkTimes` are unchanged, so their twins need no edit.
+
 ## 2026-12-27
 
 ### Trip screen: plain check boxes, Show shortlisted button

@@ -47,6 +47,9 @@ struct TripTodayView: View {
     @State private var showFilters = false
     @State private var movingID: String?
     @State private var moveError: String?
+    /// The item whose Visited tick is on its way to Notion.
+    @State private var visitingID: String?
+    @State private var visitError: String?
 
     // Ported from TripDetailView before it was retired: this is the one map
     // now, so everything that lived only there has to live here.
@@ -116,16 +119,12 @@ struct TripTodayView: View {
             return
         }
         mapSelectedID = item.id
+        // The map is locked above the lists, so the pin is always in view. The
+        // map moves only if the place is off it, then the pin comes out of its
+        // bubble and shows its name, a Maps button and the (i).
         mapBridge.focus(on: CLLocationCoordinate2D(latitude: lat, longitude: lon))
         mapBridge.selectPin(id: item.id)
-        // Pointing at a pin she cannot see is not pointing at anything: in day
-        // mode the map sits below the confirmed list.
-        withAnimation(.easeOut(duration: 0.25)) { scrollToMap?() }
     }
-
-    /// Set by the content ScrollViewReader. Optional so `select` stays callable
-    /// from anywhere without threading a proxy through every row.
-    @State private var scrollToMap: (() -> Void)?
 
     /// One predicate for the map and the lists, so a toggle can never filter
     /// one and not the other.
@@ -194,7 +193,16 @@ struct TripTodayView: View {
                 }
             }
         }
-        .sheet(item: $detailItem) { ItemDetailSheet(item: $0, userLocation: userLocation) }
+        .sheet(item: $detailItem) { shown in
+            // The sheet holds a copy; the tick is read from the live list.
+            let current = items.first { $0.id == TripItem.placeID(of: shown.id) } ?? shown
+            ItemDetailSheet(
+                item: shown,
+                userLocation: userLocation,
+                isVisited: current.isVisited,
+                onToggleVisited: current.canBeVisited ? { toggleVisited(current) } : nil
+            )
+        }
         .sheet(isPresented: $showAssistant) {
             TripAssistantSheet(
                 items: items,
@@ -263,10 +271,37 @@ struct TripTodayView: View {
             filterBar
             if !plans.isEmpty { dayStrip }
 
-            ScrollViewReader { proxy in
+            // The map is locked here and only the lists under it scroll.
+            // Elisa, 2026-12-28: "lock the map so if i scroll down to view
+            // other things i still see the map". She chose "Map always on top",
+            // which replaces 2026-09-06's Reserved-above-the-map order: the
+            // settled lists are now the first thing under it.
+            //
+            // One call for All and for a day, so it is the same map across a
+            // day change (it refits) rather than a new one each time.
+            mapSection(
+                pool: day.map { $0.scheduled.map(\.item) + $0.options } ?? liveItems,
+                scopeKey: day?.dateString ?? "all",
+                title: day == nil ? "Everywhere on this trip" : "Around you",
+                // On All the list right below names them, so the count would
+                // be saying it twice.
+                countsUnmapped: day != nil,
+                // On All the map is most of the screen; on a day it shares it
+                // with the day's lists.
+                height: day == nil ? 340 : 260
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     if isOffline { offlineBanner }
+                    if let visitError {
+                        Text(visitError)
+                            .font(.system(size: 12, design: .serif))
+                            .foregroundStyle(Color(hex: "#EF4444"))
+                    }
 
                     if let day {
                         dayHeader(day)
@@ -274,52 +309,23 @@ struct TripTodayView: View {
                         if !day.needsBooking.isEmpty { needsBookingCard(day.needsBooking) }
                         if let hotel = day.hotel { sleepingCard(hotel) }
 
-                        // ABOVE the map: only what is settled. Elisa, 2026-09-06:
-                        // "only list confirmed things above the map."
+                        // What is settled first, then the candidates.
                         confirmedSection(day)
-
-                        mapSection(
-                            pool: day.scheduled.map(\.item) + day.options,
-                            scopeKey: day.dateString,
-                            title: "Around you"
-                        )
-                        .id(Self.mapAnchor)
-
-                        // BELOW the map: candidates. The top of the screen is
-                        // the plan, the bottom is options.
                         candidatesSection(day)
                         tomorrowSection()
                     } else {
-                        // All: the map IS the screen, and it shows everything
-                        // that is still in play. No day narrative here - that
-                        // is what tapping a day is for.
-                        mapSection(
-                            pool: liveItems,
-                            scopeKey: "all",
-                            title: "Everywhere on this trip",
-                            // The list right below names them, so the count
-                            // would be saying it twice.
-                            countsUnmapped: false
-                        )
-                        .id(Self.mapAnchor)
+                        // All: no day narrative here - that is what tapping a
+                        // day is for. Only the places the map cannot draw.
                         unmappedSection
                     }
-
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 14)
+                .padding(.top, 6)
                 .padding(.bottom, 40)
             }
             .refreshable { await load(force: true) }
-            .onAppear {
-                scrollToMap = { proxy.scrollTo(Self.mapAnchor, anchor: .top) }
-            }
-            }
         }
     }
-
-    /// Scroll target for `select`, so tapping a row brings the map to her.
-    private static let mapAnchor = "trip-map"
 
 
     /// Search and Near me. Both came from the trip map, which no longer exists.
@@ -564,7 +570,7 @@ struct TripTodayView: View {
         .buttonStyle(.plain)
     }
 
-    /// What is settled today, above the map: Reserved (booked), then Confirmed (going, nothing to book).
+    /// What is settled today, first under the map: Reserved (booked), then Confirmed (going, nothing to book).
     @ViewBuilder
     private func confirmedSection(_ day: TripDayPlanner.DayPlan) -> some View {
         let settled = day.scheduled.filter { $0.item.status == .confirmed && matches($0.item) }
@@ -595,7 +601,7 @@ struct TripTodayView: View {
     }
 
     /// Assigned (on the day, no reservation) and Shortlisted (no day, kept for the
-    /// whole trip), each under its own name. Lives BELOW the map.
+    /// whole trip), each under its own name. After the settled lists.
     @ViewBuilder
     private func candidatesSection(_ day: TripDayPlanner.DayPlan) -> some View {
         let rest = day.scheduled.filter { $0.item.status != .confirmed && matches($0.item) }
@@ -827,7 +833,11 @@ struct TripTodayView: View {
     private func itemRow(_ planned: TripDayPlanner.PlannedItem, showsTime: Bool, dayDone: Bool, extra: String? = nil) -> some View {
         let item = planned.item
         let done = dayDone && item.status == .confirmed
-        return Button { select(item) } label: {
+        // Visited greys the row wherever it shows and never hides it. Elisa,
+        // 2026-12-28, chose "Grey everywhere".
+        let visited = item.isVisited
+        return HStack(alignment: .center, spacing: 4) {
+          Button { select(item) } label: {
             HStack(alignment: .top, spacing: 8) {
                 if showsTime {
                     // A rough word renders as the word, in a dimmer style. It
@@ -840,7 +850,7 @@ struct TripTodayView: View {
                 }
 
                 Circle()
-                    .fill(item.status == nil ? Color.sunSecondary : item.listColor)
+                    .fill(item.status == nil || visited ? Color.sunSecondary : item.listColor)
                     .frame(width: 8, height: 8)
                     .padding(.top, 6)
 
@@ -850,6 +860,11 @@ struct TripTodayView: View {
                         .foregroundStyle(Color.sunText)
                         .strikethrough(done, color: Color.sunSecondary)
                         .multilineTextAlignment(.leading)
+                    if let visitedOn = item.visitedOn {
+                        Text("visited \(shortDate(visitedOn))")
+                            .font(.system(size: 11, weight: .semibold, design: .serif))
+                            .foregroundStyle(Color.sunSecondary)
+                    }
                     if item.status == .reservationPending {
                         Text("requested")
                             .font(.system(size: 11, weight: .semibold, design: .serif))
@@ -882,10 +897,84 @@ struct TripTodayView: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 8)
-            .opacity(done ? 0.4 : 1)
+            .opacity(done || visited ? 0.4 : 1)
+          }
+          .buttonStyle(.plain)
+
+          visitedBox(item)
         }
-        .buttonStyle(.plain)
     }
+
+    /// The Visited tick. Its own button beside the row, so a tap on the row
+    /// still points at the map. Says its state in a tick and in words.
+    @ViewBuilder
+    private func visitedBox(_ item: TripItem) -> some View {
+        if item.canBeVisited {
+            Button { toggleVisited(item) } label: {
+                VStack(spacing: 1) {
+                    if visitingID == item.id {
+                        ProgressView().tint(Color.sunAccent).frame(height: 18)
+                    } else {
+                        Image(systemName: item.isVisited ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 17))
+                            .frame(height: 18)
+                    }
+                    Text("Visited")
+                        .font(.system(size: 9, weight: .medium, design: .serif))
+                }
+                .foregroundStyle(item.isVisited ? Color.sunSecondary : Color.sunAccent)
+                .frame(width: 46, height: 40)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(visitingID != nil)
+            .accessibilityLabel("Visited, \(item.name)")
+            .accessibilityValue(item.isVisited ? "on" : "off")
+        }
+    }
+
+    // MARK: - Visited
+
+    /// The day a tick is recorded against: the day she has open if it has
+    /// already come, otherwise today. Both in the trip's time zone.
+    private var visitDay: String {
+        if let day, day.dateString <= tripToday { return day.dateString }
+        return tripToday
+    }
+
+    /// The tick shows at once and is then written to Notion's `Visited On`. If
+    /// the write does not land it is taken back and she is told: a tick she
+    /// believes was saved and the recap never sees is worse than one that refused.
+    private func toggleVisited(_ item: TripItem) {
+        let id = TripItem.placeID(of: item.id)
+        guard visitingID == nil, let current = items.first(where: { $0.id == id }) else { return }
+        let before = current.visitedOn
+        let after: String? = before == nil ? visitDay : nil
+        visitingID = id
+        visitError = nil
+        setVisitedLocally(id, after)
+        Task {
+            do {
+                _ = try await TravelService.shared.setVisited(current, tripId: trip.id, on: after)
+            } catch {
+                setVisitedLocally(id, before)
+                if case TravelService.TripItemWriteError.offline = error {
+                    visitError = "No connection: the Visited tick on \(current.name) was not saved. Try again when you have signal."
+                } else {
+                    visitError = "\(current.name): \(error.localizedDescription)"
+                }
+            }
+            visitingID = nil
+        }
+    }
+
+    private func setVisitedLocally(_ id: String, _ day: String?) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        var next = items
+        next[index].visitedOn = day
+        apply(next, offline: isOffline)
+    }
+
 
     /// The trip on a map, filterable by type, leg, status, search and Near me.
     ///
@@ -897,8 +986,11 @@ struct TripTodayView: View {
     /// TripDayPlanner, so a day's pins are effectively the leg's pins - which
     /// is what "around the areas where I'll be going" means.
     @ViewBuilder
-    private func mapSection(pool: [TripItem], scopeKey: String, title: String, countsUnmapped: Bool = true) -> some View {
+    private func mapSection(pool: [TripItem], scopeKey: String, title: String, countsUnmapped: Bool = true, height: CGFloat = 260) -> some View {
         let shown = pool.filter(matches)
+        // Looked up by id on every draw, not read off the pin: a pin keeps the
+        // item it was made with, so a tick would not grey it until a reload.
+        let visitedIDs = Set(items.filter(\.isVisited).map(\.id))
         // One pin per item, plus one per chain branch (the server decides both).
         let annotations = shown.flatMap(\.mapAnnotations)
         let unmapped = shown.filter { !$0.hasCoordinates }.count
@@ -949,9 +1041,20 @@ struct TripTodayView: View {
                     // The assistant's matches used to light up on the trip
                     // map. That map is gone; the capability lives in
                     // TripMKMap and just needed wiring here.
-                    highlightedItemIds: Set(assistantResponse?.matchedItemIds ?? [])
+                    highlightedItemIds: Set(assistantResponse?.matchedItemIds ?? []),
+                    // The trip rule (colour by list, glyph by type), plus: a
+                    // visited place is grey with a tick, never hidden.
+                    styleFor: { pin in
+                        if visitedIDs.contains(TripItem.placeID(of: pin.id)) {
+                            return MapPinStyle(color: Color(uiColor: .systemGray), glyph: "checkmark", alpha: 0.6)
+                        }
+                        return MapPinStyle(
+                            color: pin.status == nil ? Color(hex: TripItem.ItemStatus.researching.colorHex) : pin.listColor,
+                            glyph: (pin.type ?? .other).sfSymbol
+                        )
+                    }
                 )
-                .frame(height: 300)
+                .frame(height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
 
                 Button { mapBridge.fitAll() } label: {
@@ -1180,9 +1283,7 @@ struct TripTodayView: View {
         shownLists = shortlistedOnly ? [.shortlisted] : Self.defaultLists
         showFilters = shortlistedOnly
         mapSelectedID = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            withAnimation(.easeOut(duration: 0.25)) { scrollToMap?() }
-        }
+        // Nothing to scroll to: the map is locked at the top of the screen.
     }
 
     private func restoreWidgetDay() {
