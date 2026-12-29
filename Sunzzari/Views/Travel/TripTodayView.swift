@@ -45,6 +45,7 @@ struct TripTodayView: View {
     /// Elisa, 2026-12-27: "like unless i try to filter i dont see all these but if i click a button
     /// like "filterE" i can check mark". The switches stay hidden until she taps Filter.
     @State private var showFilters = false
+    @State private var showsVisited = true
     @State private var movingID: String?
     @State private var moveError: String?
     @State private var visitingID: String?
@@ -57,6 +58,15 @@ struct TripTodayView: View {
     // Ported from TripDetailView before it was retired: this is the one map
     // now, so everything that lived only there has to live here.
     @State private var searchQuery = ""
+    @FocusState private var searchFocused: Bool
+    @State private var lookup: Lookup?
+    /// A looked-up place drawn on the map and saved nowhere.
+    @State private var preview: AroundTownService.Match?
+    @State private var savingPlace: AroundTownService.Match?
+    @State private var saveNote: String?
+    /// Pins of places saved from here, by item id: the server's pin list is
+    /// cached for five minutes and would leave a new place off the map.
+    @State private var savedPins: [String: CLLocationCoordinate2D] = [:]
     @State private var activeLegs: Set<String> = []
     @State private var nearMe = false
     @State private var isFullscreen = false
@@ -74,6 +84,18 @@ struct TripTodayView: View {
     @State private var assistantError: String?
     @State private var assistantSelectedItemID: String?
 
+    private struct Lookup {
+        let text: String
+        var isBusy = true
+        var matches: [AroundTownService.Match] = []
+        var message: String?
+    }
+
+    private var searchText: String { searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The look-up on screen: only while the search field still says what was looked up.
+    private var currentLookup: Lookup? { lookup.flatMap { $0.text == searchText ? $0 : nil } }
+
     /// The day she has opened, or nil while the strip is on All.
     private var day: TripDayPlanner.DayPlan? {
         guard let index = selectedDayIndex, plans.indices.contains(index) else { return nil }
@@ -90,6 +112,10 @@ struct TripTodayView: View {
     /// instead of an empty screen.
     private var liveItems: [TripItem] {
         items.filter { $0.status != nil && $0.status != .cancelled }
+    }
+
+    private var mapPool: [TripItem] {
+        day.map { $0.scheduled.map(\.item) + $0.options } ?? liveItems
     }
 
     /// Quick add has to attach to a day. On All that is the day the trip would
@@ -126,9 +152,14 @@ struct TripTodayView: View {
         mapBridge.selectPin(id: item.id)
     }
 
+    private var anyVisited: Bool { liveItems.contains(where: \.isVisited) }
+
+    private func isHiddenVisited(_ item: TripItem) -> Bool { !showsVisited && item.isVisited }
+
     /// One predicate for the map and the lists, so a toggle can never filter
     /// one and not the other.
     private func matches(_ item: TripItem) -> Bool {
+        if isHiddenVisited(item) { return false }
         let q = searchQuery.trimmingCharacters(in: .whitespaces).lowercased()
         if !activeTypes.isEmpty, !(item.type.map { activeTypes.contains($0) } ?? false) { return false }
         if !activeLegs.isEmpty, !activeLegs.contains(item.legCity) { return false }
@@ -231,7 +262,7 @@ struct TripTodayView: View {
                     trip: trip,
                     dayString: day.dateString,
                     legCity: day.legCity,
-                    onCreated: { _ in
+                    onCreated: { _, _ in
                         // Re-read from Notion rather than splicing the returned
                         // item in: the day it lands on depends on the planner,
                         // not on what the form thinks it sent.
@@ -239,6 +270,15 @@ struct TripTodayView: View {
                     }
                 )
             }
+        }
+        .sheet(item: $savingPlace) { place in
+            QuickAddItemSheet(
+                trip: trip,
+                dayString: day?.dateString,
+                legCity: day?.legCity ?? "",
+                lookedUp: .init(place: place, cities: legs),
+                onCreated: { id, onDay in showSaved(id: id, place: place, onDay: onDay) }
+            )
         }
         .task { await load() }
         .onAppear {
@@ -268,24 +308,27 @@ struct TripTodayView: View {
     private var content: some View {
         VStack(spacing: 0) {
             filterBar
+            if !searchText.isEmpty { lookupSection }
             if !plans.isEmpty { dayStrip }
 
             // Outside the ScrollView: the map stays put while the lists scroll.
             mapSection(
-                pool: day.map { $0.scheduled.map(\.item) + $0.options } ?? liveItems,
+                pool: mapPool,
                 scopeKey: day?.dateString ?? "all",
                 title: day == nil ? "Everywhere on this trip" : "Around you",
                 // On All the list right below names them.
                 countsUnmapped: day != nil,
-                // The open Filter panel sits above the map and needs the room.
-                height: showFilters ? 200 : (day == nil ? 340 : 260)
+                // The open Filter panel, or the look-up and the keyboard, need the room.
+                height: showFilters || !searchText.isEmpty ? 200 : (day == nil ? 340 : 260)
             )
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 8)
 
+            if let preview { previewBar(preview) }
+
             // Above the list, not in it: the row she tapped can be far down.
-            ForEach([visitError, moveError].compactMap { $0 }, id: \.self) { message in
+            ForEach([visitError, moveError, saveNote].compactMap { $0 }, id: \.self) { message in
                 Text(message)
                     .font(.system(size: 12, design: .serif))
                     .foregroundStyle(Color(hex: "#EF4444"))
@@ -301,8 +344,9 @@ struct TripTodayView: View {
                     if let day {
                         dayHeader(day)
                         if isToday, let next = upNext(in: day) { upNextCard(next) }
-                        if !day.needsBooking.isEmpty { needsBookingCard(day.needsBooking) }
-                        if let hotel = day.hotel { sleepingCard(hotel) }
+                        let pending = day.needsBooking.filter { !isHiddenVisited($0) }
+                        if !pending.isEmpty { needsBookingCard(pending) }
+                        if let hotel = day.hotel, !isHiddenVisited(hotel) { sleepingCard(hotel) }
 
                         dayList(day)
                         shortlistedSection(day)
@@ -331,6 +375,8 @@ struct TripTodayView: View {
                     .font(.system(size: 13, design: .serif))
                     .foregroundStyle(Color.sunText)
                     .autocorrectionDisabled()
+                    .focused($searchFocused)
+                    .onSubmit { if isMapLink(searchText) { lookUp() } }
                 if !searchQuery.isEmpty {
                     Button { searchQuery = "" } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -363,6 +409,167 @@ struct TripTodayView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 4)
+    }
+
+    // MARK: - Look up a place off this trip
+
+    /// Same test as the server's look-up route, which decides how the text is read.
+    private func isMapLink(_ text: String) -> Bool {
+        text.range(
+            of: #"^https?://|\b(maps\.app\.goo\.gl|goo\.gl/maps|google\.[a-z.]+/maps|maps\.google\.|maps\.apple\.com)"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) != nil
+    }
+
+    private func lookUp() {
+        let text = searchText
+        guard !text.isEmpty, currentLookup?.isBusy != true else { return }
+        searchFocused = false
+        lookup = Lookup(text: text)
+        let pins = liveItems.filter { $0.type != .flight }.compactMap { item -> CLLocationCoordinate2D? in
+            guard let lat = item.latitude, let lon = item.longitude else { return nil }
+            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        }
+        Task {
+            var result = Lookup(text: text, isBusy: false)
+            do {
+                let answer = try await AroundTownService.shared.lookupOffTrip(query: text, area: trip.location, pins: pins)
+                result.matches = answer.matches
+                result.message = answer.note ?? (answer.matches.isEmpty ? "No match" : nil)
+            } catch AroundTownService.ServiceError.offline {
+                result.message = "No connection. Look-up needs signal."
+            } catch {
+                result.message = error.localizedDescription
+            }
+            guard lookup?.text == text else { return }
+            if isMapLink(text), result.matches.count == 1, searchText == text {
+                showPreview(result.matches[0])
+            } else {
+                lookup = result
+            }
+        }
+    }
+
+    private func showPreview(_ place: AroundTownService.Match) {
+        searchFocused = false
+        preview = place
+        lookup = nil
+        searchQuery = ""
+        saveNote = nil
+        mapSelectedID = nil
+    }
+
+    private func clearPreview() {
+        preview = nil
+        mapSelectedID = nil
+    }
+
+    private func showSaved(id: String, place: AroundTownService.Match, onDay: Bool) {
+        clearPreview()
+        savedPins[id] = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lng)
+        saveNote = onDay ? nil : "Saved as Shortlisted, not on the day"
+        Task {
+            await load(force: true)
+            guard let saved = items.first(where: { $0.id == id }) else { return }
+            if let list = saved.list { shownLists.insert(list) }
+            // The map refits when the pins change; selecting before that would lose the new pin.
+            try? await Task.sleep(for: .milliseconds(600))
+            if saved.hasCoordinates, mapPool.contains(where: { $0.id == id }), matches(saved) { select(saved) }
+        }
+    }
+
+    private static let previewIDPrefix = "lookup-preview:"
+
+    private func previewPin(_ place: AroundTownService.Match) -> TripItemAnnotation {
+        TripItemAnnotation(
+            item: TripItem(
+                // The spot is in the id because the map keeps a pin it already has by id.
+                id: Self.previewIDPrefix + place.id, url: "", name: Self.previewName(place),
+                legCity: "", venue: "", notes: "", reservationRequired: false,
+                latitude: place.lat, longitude: place.lng
+            ),
+            coordinate: CLLocationCoordinate2D(latitude: place.lat, longitude: place.lng),
+            subtitleOverride: "Not saved"
+        )
+    }
+
+    private static func previewName(_ place: AroundTownService.Match) -> String {
+        place.name.isEmpty ? "Looked-up place" : place.name
+    }
+
+    private var lookupSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let found = currentLookup, found.isBusy {
+                ProgressView().tint(Color.sunAccent)
+            } else {
+                if let message = currentLookup?.message {
+                    Text(message)
+                        .font(.system(size: 12, design: .serif))
+                        .foregroundStyle(Color.sunSecondary)
+                }
+                if let found = currentLookup, !found.matches.isEmpty {
+                    Text("Off this trip")
+                        .font(.system(size: 10, weight: .semibold, design: .serif))
+                        .textCase(.uppercase)
+                        .foregroundStyle(Color.sunSecondary)
+                    ForEach(found.matches) { place in
+                        Button { showPreview(place) } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(Self.previewName(place))
+                                    .font(.system(size: 14, weight: .semibold, design: .serif))
+                                    .foregroundStyle(Color.sunText)
+                                if !place.address.isEmpty {
+                                    Text(place.address)
+                                        .font(.system(size: 11, design: .serif))
+                                        .foregroundStyle(Color.sunSecondary)
+                                }
+                            }
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    Button("Look up off this trip") { lookUp() }
+                        .font(.system(size: 13, weight: .medium, design: .serif))
+                        .foregroundStyle(Color.sunAccent)
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+
+    private func previewBar(_ place: AroundTownService.Match) -> some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(Self.previewName(place))
+                    .font(.system(size: 14, weight: .semibold, design: .serif))
+                    .foregroundStyle(Color.sunText)
+                    .lineLimit(1)
+                Text("Not saved")
+                    .font(.system(size: 11, design: .serif))
+                    .foregroundStyle(Color.sunAccent)
+            }
+            Spacer(minLength: 0)
+            Button("Save") { savingPlace = place }
+                .font(.system(size: 13, weight: .semibold, design: .serif))
+                .foregroundStyle(Color.sunAccent)
+                .buttonStyle(.plain)
+            Button("Remove") { clearPreview() }
+                .font(.system(size: 13, design: .serif))
+                .foregroundStyle(Color.sunSecondary)
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.sunSurface)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 
     // MARK: - Day strip
@@ -460,7 +667,7 @@ struct TripTodayView: View {
     private func upNext(in day: TripDayPlanner.DayPlan) -> TripDayPlanner.PlannedItem? {
         let now = Calendar.current.component(.hour, from: Date()) * 60
             + Calendar.current.component(.minute, from: Date())
-        return day.timeline.first { $0.time.exact && $0.time.sortKey >= now }
+        return day.timeline.first { !isHiddenVisited($0.item) && $0.time.exact && $0.time.sortKey >= now }
     }
 
     private func upNextCard(_ planned: TripDayPlanner.PlannedItem) -> some View {
@@ -676,6 +883,7 @@ struct TripTodayView: View {
     private var filtersChanged: Bool {
         // Show shortlisted has its own button, so it does not count as a filter.
         shownLists.subtracting([.shortlisted]) != Self.defaultLists || !activeTypes.isEmpty || !activeLegs.isEmpty
+            || (!showsVisited && anyVisited)
     }
 
     private var filterButton: some View {
@@ -685,6 +893,7 @@ struct TripTodayView: View {
                     shownLists = Self.defaultLists
                     activeTypes.removeAll()
                     activeLegs.removeAll()
+                    showsVisited = true
                     mapSelectedID = nil
                 }
                 .font(.system(size: 12, design: .serif))
@@ -747,6 +956,12 @@ struct TripTodayView: View {
                 let on = shownLists.contains(list)
                 checkbox(list.rawValue, on: on) {
                     if on { shownLists.remove(list) } else { shownLists.insert(list) }
+                    mapSelectedID = nil
+                }
+            }
+            if anyVisited {
+                checkbox("Visited", on: showsVisited) {
+                    showsVisited.toggle()
                     mapSelectedID = nil
                 }
             }
@@ -1019,14 +1234,17 @@ struct TripTodayView: View {
         // A pin keeps the item it was made with, so the tick is looked up live.
         let visitedIDs = Set(items.filter(\.isVisited).map(\.id))
         // One pin per item, plus one per chain branch (the server decides both).
-        let annotations = shown.flatMap(\.mapAnnotations)
+        let saved = shown.flatMap(\.mapAnnotations)
+        let previewed = preview.map(previewPin)
+        let annotations = saved + [previewed].compactMap { $0 }
         // The map frames Reserved, Confirmed and Assigned. Shortlisted pins are drawn on
         // that view and never move it, unless they are the only pins. A flight's pin
         // sits an ocean away, so it is left out of the frame when anything else is on it.
-        let settledPins = annotations.filter { $0.item.list != .shortlisted }
+        let settledPins = saved.filter { $0.item.list != .shortlisted }
         let groundPins = settledPins.filter { $0.item.type != .flight }
         let settledIDs = Set((groundPins.isEmpty ? settledPins : groundPins).map(\.item.id))
         let framedLists = settledIDs.isEmpty ? shownLists : shownLists.subtracting([.shortlisted])
+        let fitIDs = settledIDs.isEmpty ? settledIDs : settledIDs.union([previewed?.item.id].compactMap { $0 })
         let unmapped = shown.filter { !$0.hasCoordinates }.count
 
         VStack(alignment: .leading, spacing: 8) {
@@ -1058,7 +1276,7 @@ struct TripTodayView: View {
             ZStack(alignment: .topTrailing) {
                 TripMKMap(
                     annotations: annotations,
-                    filterKey: "\(scopeKey)|\(activeTypes.map(\.rawValue).sorted().joined(separator: ","))|\(activeLegs.sorted().joined(separator: ","))|\(framedLists.map(\.rawValue).sorted().joined(separator: ","))|\(nearMe)|\(searchQuery)|\((assistantResponse?.matchedItemIds ?? []).joined(separator: ","))",
+                    filterKey: "\(scopeKey)|\(activeTypes.map(\.rawValue).sorted().joined(separator: ","))|\(activeLegs.sorted().joined(separator: ","))|\(framedLists.map(\.rawValue).sorted().joined(separator: ","))|\(showsVisited)|\(previewed?.item.id ?? "")|\(nearMe)|\(searchQuery)|\((assistantResponse?.matchedItemIds ?? []).joined(separator: ","))",
                     selectedID: $mapSelectedID,
                     bridge: mapBridge,
                     // A branch pin opens its own item, not a copy of it.
@@ -1077,6 +1295,9 @@ struct TripTodayView: View {
                     // TripMKMap and just needed wiring here.
                     highlightedItemIds: Set(assistantResponse?.matchedItemIds ?? []),
                     styleFor: { pin in
+                        if pin.id.hasPrefix(Self.previewIDPrefix) {
+                            return MapPinStyle(color: .white, glyph: "questionmark", outline: Color(hex: "#F59E0B"))
+                        }
                         let settled = pin.list != .shortlisted
                         if visitedIDs.contains(TripItem.placeID(of: pin.id)) {
                             return MapPinStyle(color: Color(uiColor: .systemGray), glyph: "checkmark", alpha: 0.6, raised: settled)
@@ -1087,14 +1308,14 @@ struct TripTodayView: View {
                             raised: settled
                         )
                     },
-                    fitScopeIDs: settledIDs.isEmpty ? nil : settledIDs,
+                    fitScopeIDs: fitIDs.isEmpty ? nil : fitIDs,
                     bottomCover: 20,
                     sideInset: 16
                 )
                 .frame(height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
 
-                Button { mapBridge.fitToIDs(settledIDs, in: annotations.map(\.item)) } label: {
+                Button { mapBridge.fitToIDs(fitIDs, in: annotations.map(\.item)) } label: {
                     Image(systemName: "scope")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color.sunAccent)
@@ -1179,17 +1400,19 @@ struct TripTodayView: View {
     private func tomorrowSection() -> some View {
         if let index = selectedDayIndex, index + 1 < plans.count {
             let next = plans[index + 1]
-            let names = next.scheduled.prefix(3).map(\.item.name).joined(separator: ", ")
+            let names = next.scheduled.filter { !isHiddenVisited($0.item) }.prefix(3).map(\.item.name).joined(separator: ", ")
             Button { withAnimation(.easeOut(duration: 0.15)) { selection = .day(index + 1) } } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Next day")
                         .font(.system(size: 10, weight: .semibold, design: .serif))
                         .textCase(.uppercase)
                         .foregroundStyle(Color.sunSecondary.opacity(0.7))
-                    Text(names.isEmpty ? "Nothing scheduled yet" : names)
-                        .font(.system(.caption, design: .serif))
-                        .foregroundStyle(Color.sunSecondary)
-                        .multilineTextAlignment(.leading)
+                    if !names.isEmpty || next.scheduled.isEmpty {
+                        Text(names.isEmpty ? "Nothing scheduled yet" : names)
+                            .font(.system(.caption, design: .serif))
+                            .foregroundStyle(Color.sunSecondary)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 12)
@@ -1336,6 +1559,11 @@ struct TripTodayView: View {
         var newItems = loaded
         for (id, day) in visitedEdits {
             if let index = newItems.firstIndex(where: { $0.id == id }) { newItems[index].visitedOn = day }
+        }
+        for index in newItems.indices where !newItems[index].hasCoordinates {
+            guard let pin = savedPins[newItems[index].id] else { continue }
+            newItems[index].latitude = pin.latitude
+            newItems[index].longitude = pin.longitude
         }
         items = newItems
         plans = TripDayPlanner.plans(for: newItems)

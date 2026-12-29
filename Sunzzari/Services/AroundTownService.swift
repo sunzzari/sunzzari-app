@@ -185,14 +185,20 @@ final class AroundTownService: @unchecked Sendable {
 
     enum ServiceError: LocalizedError {
         case badAnswer
+        case offline
         case server(String)
         var errorDescription: String? {
             switch self {
-            case .badAnswer: return "Could not reach the map server. Try again."
+            case .badAnswer, .offline: return "Could not reach the map server. Try again."
             case .server(let message): return message
             }
         }
     }
+
+    /// Only the codes where the request never left the phone: a timed-out save may still have landed.
+    private static let offlineCodes: Set<URLError.Code> = [
+        .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .cannotConnectToHost
+    ]
 
     private func send(_ request: URLRequest) async throws -> Data {
         var request = request
@@ -202,8 +208,16 @@ final class AroundTownService: @unchecked Sendable {
         request.setValue(Constants.Notion.token, forHTTPHeaderField: "x-notion-token")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 20
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse else { throw ServiceError.badAnswer }
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError where Self.offlineCodes.contains(error.code) {
+            throw ServiceError.offline
+        } catch {
+            throw ServiceError.badAnswer
+        }
+        guard let http = response as? HTTPURLResponse else { throw ServiceError.badAnswer }
         guard http.statusCode == 200 else {
             let message = (try? JSONDecoder().decode(ErrorAnswer.self, from: data))?.error
             throw message.map(ServiceError.server) ?? ServiceError.badAnswer
@@ -226,6 +240,66 @@ final class AroundTownService: @unchecked Sendable {
         let data = try await send(URLRequest(url: components.url!))
         guard let answer = try? JSONDecoder().decode(LookupAnswer.self, from: data) else { throw ServiceError.badAnswer }
         return (answer.matches, answer.note)
+    }
+
+    // MARK: - A place that is not on the trip (same routes as the website)
+
+    /// Places for a name or a pasted map link, near the trip's own pins. Nothing is saved from here.
+    func lookupOffTrip(
+        query: String, area: String, pins: [CLLocationCoordinate2D]
+    ) async throws -> (matches: [Match], note: String?) {
+        var components = URLComponents(string: "\(Self.base)/api/trip-items/lookup")!
+        var items = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "area", value: area)]
+        let lats = pins.map(\.latitude), lngs = pins.map(\.longitude)
+        if let s = lats.min(), let n = lats.max(), let w = lngs.min(), let e = lngs.max() {
+            items += [("s", s), ("w", w), ("n", n), ("e", e)].map { URLQueryItem(name: $0.0, value: "\($0.1)") }
+        }
+        components.queryItems = items
+        // URLComponents leaves "+" as is and the server reads it as a space, which breaks a pasted link.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let data = try await send(URLRequest(url: components.url!))
+        guard let answer = try? JSONDecoder().decode(LookupAnswer.self, from: data) else { throw ServiceError.badAnswer }
+        return (answer.matches, answer.note)
+    }
+
+    private struct TripSaveAnswer: Decodable {
+        struct Item: Decodable {
+            let id: String
+            let status: String?
+            let assignedToDate: String?
+        }
+        let item: Item
+    }
+
+    /// Saves a looked-up place to a trip with its pin. `day` nil is Shortlisted.
+    /// `onDay` is false when a day was asked for and the row did not land on it.
+    func addToTrip(
+        tripId: String, place: Match, name: String, type: TripItem.ItemType, legCity: String, day: String?, timeText: String
+    ) async throws -> (id: String, onDay: Bool) {
+        var request = URLRequest(url: URL(string: "\(Self.base)/api/trip-items")!)
+        request.httpMethod = "POST"
+        var body: [String: Any] = [
+            "tripId": tripId, "name": name.trimmingCharacters(in: .whitespacesAndNewlines), "type": type.rawValue,
+            "address": place.address, "lat": place.lat, "lng": place.lng, "legCity": legCity
+        ]
+        if let day {
+            body["date"] = day
+            body["time"] = timeText.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let data: Data
+        do {
+            data = try await send(request)
+        } catch ServiceError.offline {
+            throw TravelService.TripItemWriteError.offline
+        }
+        guard let item = (try? JSONDecoder().decode(TripSaveAnswer.self, from: data))?.item else {
+            throw TravelService.TripItemWriteError.readBackFailed("the server's answer could not be read")
+        }
+        TravelService.shared.invalidateItems(tripId: tripId)
+        let landed = day == nil
+            || (item.status == TripItem.ItemStatus.assigned.rawValue && item.assignedToDate?.prefix(10) == day?.prefix(10))
+        return (item.id, landed)
     }
 
     /// Adds a restaurant through the server's one add gate (`POST /api/places`),

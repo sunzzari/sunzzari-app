@@ -13,6 +13,9 @@ struct MapPinStyle {
     var alpha: CGFloat = 1.0
     /// Drawn over the pins that are not raised, where they overlap.
     var raised = false
+    /// Set for a pin that stands for nothing saved: a bordered disc above every
+    /// other pin, never in a bubble, with no callout buttons.
+    var outline: Color?
 
     var zPriority: MKAnnotationViewZPriority {
         raised ? MKAnnotationViewZPriority(rawValue: 600) : .defaultUnselected
@@ -658,6 +661,8 @@ struct TripMKMap: UIViewRepresentable {
             }
 
             guard let ta = annotation as? TripItemAnnotation else { return nil }
+            let style = self.styleFor?(ta.item)
+            if let style, let outline = style.outline { return outlinedView(for: ta, style: style, outline: outline) }
             let v = mapView.dequeueReusableAnnotationView(
                 withIdentifier: "tripItem",
                 for: annotation
@@ -695,7 +700,6 @@ struct TripMKMap: UIViewRepresentable {
 
             // Color = AI-highlighted (blue) > caller's style > STATUS color.
             // Glyph = caller's style, else TYPE.
-            let style = self.styleFor?(ta.item)
             if self.highlightedItemIds.contains(ta.item.id) {
                 v.markerTintColor = UIColor(red: 0.231, green: 0.510, blue: 0.965, alpha: 1)
                 v.alpha = 1
@@ -717,6 +721,30 @@ struct TripMKMap: UIViewRepresentable {
             let isSelected = ta.item.id == selectedID
             v.displayPriority = isSelected || !bubbling ? .required : .defaultHigh
 
+            return v
+        }
+
+        /// Not a marker: MapKit's marker has no border to colour.
+        private func outlinedView(for annotation: TripItemAnnotation, style: MapPinStyle, outline: Color) -> MKAnnotationView {
+            let v = MKAnnotationView(annotation: annotation, reuseIdentifier: nil)
+            let size = CGSize(width: 34, height: 34)
+            v.image = UIGraphicsImageRenderer(size: size).image { _ in
+                let disc = UIBezierPath(ovalIn: CGRect(origin: .zero, size: size).insetBy(dx: 2, dy: 2))
+                UIColor(style.color).setFill()
+                disc.fill()
+                UIColor(outline).setStroke()
+                disc.lineWidth = 3
+                disc.stroke()
+                let glyph = UIImage(systemName: style.glyph, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold))?
+                    .withTintColor(UIColor(outline), renderingMode: .alwaysOriginal)
+                if let glyph {
+                    glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2, y: (size.height - glyph.size.height) / 2))
+                }
+            }
+            v.canShowCallout = true
+            v.collisionMode = .circle
+            v.displayPriority = .required
+            v.zPriority = .max
             return v
         }
 

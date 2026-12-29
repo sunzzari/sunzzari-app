@@ -2,6 +2,21 @@
 
 Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 2026-12-29
+
+**Trip screen: look up a place that is not on the trip, and hide places already visited**
+
+Elisa: "the app should not get any of those other ones except for maps link look up", and "for both i want to be able to filter out already visited".
+
+- **Look-up.** Typing in the trip search shows a "Look up off this trip" button under the field. Submitting a pasted Google or Apple Maps link looks it up directly. The travel map server finds the place; the app has no look-up code of its own.
+- **Just to look.** The place shows on the trip's map as a white pin with an amber border and a question mark, framed with the day's Reserved, Confirmed and Assigned places. Nothing is saved. A bar under the map says "Not saved", with Save and Remove.
+- **Save.** Opens the usual add form with the name filled in: type, city when the trip has more than one, and this day or no day. The server writes the place with its pin. If the server saves it without the day, the screen says "Saved as Shortlisted, not on the day".
+- **Visited check box** in the Filter panel, on by default. Off hides every visited place from the lists and the map. It shows only when the trip has a visited place. Reset turns it back on.
+- The map is shorter while there is text in the search field, so the look-up and the keyboard fit.
+- Around Town: no change. The bordered pin is an option only the trip screen uses.
+- The Travel widget is unchanged.
+- Checked on a simulator test copy with writes off and a stand-in look-up answer. No real look-up or save was made, and it was not run on a phone.
+
 ## 2026-12-28
 
 ### Trip screen: a failed Assign or Shortlist says so under the map
