@@ -202,6 +202,18 @@ struct TripItem: Identifiable, Codable {
 }
 
 extension TripItem {
+    /// Same text as `copyText` in elisa-travel-map `lib/geo.ts`. Never the
+    /// venue: Notion's Provider / Venue holds booking companies too.
+    var copyText: String {
+        var place = name
+        if type != .flight && type != .train {
+            let bare = name.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !bare.isEmpty { place = bare }
+        }
+        return [place, address.isEmpty ? legCity : address].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// The first clause of a note, capped hard. Cuts at the first sentence end
     /// or the first separator, so it reads as a fragment rather than a
     /// truncated sentence.

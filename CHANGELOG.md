@@ -4,6 +4,13 @@ Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md]
 
 ## 2026-12-30
 
+**Copy on a trip place copies the place**
+
+Elisa: "the "copy" function is broken on both for the map entries".
+
+- The copy button on a place's detail screen copied Notion's Provider / Venue field plus the city, never the name: a hotel copied as just "Vienna", a train as "ÖBB, Salzburg". It now copies the name and street address (the city when there is no address), as the website does.
+- It shows a green check for two seconds after a copy. Before, nothing changed on screen. The confirmation number's copy button does the same and has a larger touch area.
+
 **Wine picker: up to 5 photos in one pick**
 
 Elisa: "do i have the optiont o upload multiple phos at once for the picker", then "Add multi-photo first".

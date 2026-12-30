@@ -30,21 +30,7 @@ struct ItemDetailSheet: View {
 
                         Spacer()
 
-                        if !item.venue.isEmpty || !item.legCity.isEmpty {
-                            Button {
-                                let text = [item.venue, item.legCity]
-                                    .filter { !$0.isEmpty }
-                                    .joined(separator: ", ")
-                                UIPasteboard.general.string = text
-                            } label: {
-                                Image(systemName: "doc.on.doc")
-                                    .font(.system(.caption, design: .serif))
-                                    .foregroundStyle(Color.sunSecondary)
-                                    .padding(8)
-                                    .background(Color.sunSurface)
-                                    .clipShape(Circle())
-                            }
-                        }
+                        CopyButton(text: item.copyText, label: "Copy place")
                     }
 
                     // Type + city + distance
@@ -112,13 +98,7 @@ struct ItemDetailSheet: View {
                                     .monospacedDigit()
                                     .textSelection(.enabled)
                                 if !item.confirmationNumber.isEmpty {
-                                    Button {
-                                        UIPasteboard.general.string = item.confirmationNumber
-                                    } label: {
-                                        Image(systemName: "doc.on.doc")
-                                            .font(.system(.caption, design: .serif))
-                                            .foregroundStyle(Color.sunSecondary)
-                                    }
+                                    CopyButton(text: item.confirmationNumber, label: "Copy confirmation number")
                                 }
                             }
                         }
@@ -246,5 +226,32 @@ struct ItemDetailSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct CopyButton: View {
+    let text: String
+    let label: String
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                copied = false
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.system(.caption, design: .serif))
+                .foregroundStyle(copied ? Color(hex: "#22C55E") : Color.sunSecondary)
+                .frame(width: 32, height: 32)
+                .background(Color.sunSurface)
+                .clipShape(Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(copied ? "Copied" : label)
     }
 }
