@@ -4,6 +4,21 @@ Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md]
 
 ## 2026-12-30
 
+**Wine picker: up to 5 photos in one pick**
+
+Elisa: "do i have the optiont o upload multiple phos at once for the picker", then "Add multi-photo first".
+
+- Choose several photos at once from the library, or keep adding with "Take another" and "Add from library". Each photo has an x to remove it.
+- The picker compares every wine across all the photos and gives one top pick, and says which photo it is in.
+- "Log one I tried" lists the wines from every photo. A wine in two photos is listed once.
+- Photos are made smaller when needed so the request stays under the server's 4.5 MB limit. This also covers a single very detailed photo, which could go over it before.
+
+**Wine picker: taste profile refreshed from all 69 logged wines**
+
+- The wine picker and the Trip Assistant now know the 8 wines logged since the last refresh.
+- Added: Morey-Saint-Denis, Montagny and Austrian Grüner Veltliner. Côtes du Rhône moves up after a 5-star bottle.
+- Added to the avoid list: Coteaux du Giennois red, after a 1-star bottle.
+
 **Trip screen: the Up next card is gone**
 
 Elisa: "i dont like the up next in either app", then "Remove Up next".

@@ -13,16 +13,16 @@ final class AnthropicService: @unchecked Sendable {
     You are a wine sommelier helping Elisa and Cathy select a wine. Their profile:
 
     LOVES (all genuinely liked; the first groups are the strongest signals):
-    - Red Burgundy / Pinot Noir - her top reds (10 of her 15 five-star reds). Village to Grand Cru: Gevrey-Chambertin, Volnay, Pommard, Chambolle-Musigny, Auxey-Duresses, Ladoix, Corton, Clos de Vougeot, Nuits-Saint-Georges. Bright red cherry, violet, earth, fine tannins, lively acidity.
+    - Red Burgundy / Pinot Noir - her top reds (12 of her 18 five-star reds). Village to Grand Cru: Gevrey-Chambertin, Volnay, Pommard, Chambolle-Musigny, Morey-Saint-Denis, Auxey-Duresses, Ladoix, Corton, Clos de Vougeot, Nuits-Saint-Georges. Bright red cherry, violet, earth, fine tannins, lively acidity.
     - Roussillon / structured Southern French reds. Favorite wine of all time: Comme Avant, Domaine Modat (Roussillon).
     - Italian Sangiovese - Chianti Classico, Rosso di Montalcino, Brunello. Tart cherry, dried herb, savory, food-friendly acidity.
-    - Structured Old World reds beyond Cabernet - Nebbiolo (Barbaresco, Bruno Rocca, 5-star) and Xinomavro (Naoussa, 5-star, Nebbiolo/Barolo-like), Rioja Tempranillo, Bordeaux (Graves, Saint-Émilion), Côtes du Rhône, Spanish Garnacha.
+    - Structured Old World reds beyond Cabernet - Nebbiolo (Barbaresco, Bruno Rocca, 5-star) and Xinomavro (Naoussa, 5-star, Nebbiolo/Barolo-like), Côtes du Rhône (Jaboulet Parallèle 45, 5-star), Rioja Tempranillo, Bordeaux (Graves, Saint-Émilion), Spanish Garnacha.
     - Bold California reds - Napa/Paso/Sonoma Cabernet and red blends, Zinfandel, California Pinot (Booker Fracture, Stag's Leap Artemis, Justin Isosceles, Pride Mountain, Jordan, Hess, Three Sticks).
-    - Whites - white Burgundy and restrained/unoaked Chardonnay (Meursault, Ladoix 1er Cru, Auxey-Duresses, Santenay), Vermentino (Sardinia/Gallura), Sancerre and Sauvignon Blanc, Loire Chenin Blanc and Muscadet Sèvre et Maine sur lie. Mineral, citrus, stone fruit, crisp, low to no oak.
+    - Whites - white Burgundy and restrained/unoaked Chardonnay (Meursault, Ladoix 1er Cru, Montagny 1er Cru, Auxey-Duresses, Santenay), Austrian Grüner Veltliner (Wachau, Kamptal, two 5-star), Vermentino (Sardinia/Gallura), Sancerre and Sauvignon Blanc, Loire Chenin Blanc and Muscadet Sèvre et Maine sur lie. Mineral, citrus, stone fruit, crisp, low to no oak.
     - Sparkling - Italian metodo classico / Trentodoc (Ferrari, Pedrotti), Cava, and Champagne. Everyday: French Crémant (Bourgogne, Alsace rosé) and dry Lambrusco. High acidity, fine bead, brioche, mountain minerality.
     - Dry rosé - Provence / Languedoc / Campania style, crisp and light.
 
-    AVOID: overly jammy, very sweet, heavily oaked, light or dilute reds, and generic origin-less mass-market blends.
+    AVOID: overly jammy, very sweet, heavily oaked, light or dilute reds, generic origin-less mass-market blends, and Coteaux du Giennois red (Gitton, 1-star).
 
     Look at the image. Identify every wine you can see. Recommend the 1–2 best matches. Format:
     🏆 TOP PICK: [Producer] [Wine Name] [Vintage if visible]
@@ -34,16 +34,16 @@ final class AnthropicService: @unchecked Sendable {
 
     // `notes` is what she typed for this one pick ("a white", "by the glass only"). It rides in
     // the user message, never in `winePickerSystemPrompt`, which /wine-picker-sync owns.
-    func analyzeWineImage(_ image: UIImage, notes: String = "") async throws -> String {
-        guard let compressed = compress(image) else {
-            throw AnthropicError.compressionFailed
-        }
-        let base64 = compressed.base64EncodedString()
+    /// Several photos are one choice (pages of a list, parts of a shelf): one pick across all.
+    func analyzeWineImages(_ images: [UIImage], notes: String = "") async throws -> String {
+        let photos = try pickerPhotos(images)
 
-        var ask = "Look at this photo. Figure out if it's a grocery shelf, wine shop, restaurant menu, or wine list - then recommend the best wine for us."
+        var ask = photos.count == 1
+            ? "Look at this photo. Figure out if it's a grocery shelf, wine shop, restaurant menu, or wine list - then recommend the best wine for us."
+            : "Look at these \(photos.count) photos. They belong together: pages of one wine list or menu, or parts of one shop. Figure out which, compare every wine across all of the photos, then recommend the best wine for us. Give one top pick overall, not one per photo, and say which photo it is in, counting from 1 in the order given."
         let request = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !request.isEmpty {
-            ask += "\n\nOur request for this pick: \"\(request)\". Treat it as a requirement that comes ahead of our general preferences: only recommend wines that meet it. If nothing in the photo meets it, say so plainly instead of recommending something that does not."
+            ask += "\n\nOur request for this pick: \"\(request)\". Treat it as a requirement that comes ahead of our general preferences: only recommend wines that meet it. If nothing in the \(photos.count == 1 ? "photo" : "photos") meets it, say so plainly instead of recommending something that does not."
         }
 
         let body: [String: Any] = [
@@ -52,10 +52,9 @@ final class AnthropicService: @unchecked Sendable {
             "system": winePickerSystemPrompt,
             "messages": [[
                 "role": "user",
-                "content": [
-                    ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": base64]],
-                    ["type": "text", "text": ask]
-                ]
+                "content": photos.map { photo -> [String: Any] in
+                    ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": photo.base64EncodedString()]]
+                } + [["type": "text", "text": ask]]
             ]]
         ]
         return try await sendRequest(body)
@@ -110,14 +109,28 @@ final class AnthropicService: @unchecked Sendable {
 
     // MARK: - Wine Picker: every wine in the photo
 
+    /// One request per photo, so a long list keeps its own time and length limits. A wine
+    /// read off two overlapping photos is listed once.
+    func listWines(in images: [UIImage]) async throws -> [WineAutofill] {
+        let perPhoto = try await withThrowingTaskGroup(of: (Int, [WineAutofill]).self) { group in
+            for (index, image) in images.enumerated() {
+                group.addTask { (index, try await self.listWines(in: image)) }
+            }
+            var found: [Int: [WineAutofill]] = [:]
+            for try await (index, wines) in group { found[index] = wines }
+            return found
+        }
+        var seen = Set<String>()
+        return images.indices.flatMap { perPhoto[$0] ?? [] }.filter { wine in
+            seen.insert("\(wine.wineName)|\(wine.producer)|\(wine.vintage ?? 0)|\(wine.wineType.rawValue)".lowercased()).inserted
+        }
+    }
+
     /// Every wine readable in a Wine Picker photo, so she can log the one she tried.
     /// One short line per wine rather than JSON: the backend function has a short time
     /// cap and a long wine list in JSON would not finish inside it.
-    func listWines(in image: UIImage) async throws -> [WineAutofill] {
-        guard let compressed = compress(image) else {
-            throw AnthropicError.compressionFailed
-        }
-        let base64 = compressed.base64EncodedString()
+    private func listWines(in image: UIImage) async throws -> [WineAutofill] {
+        let base64 = try pickerPhotos([image])[0].base64EncodedString()
 
         let body: [String: Any] = [
             "model": Constants.Anthropic.model,
@@ -287,7 +300,7 @@ final class AnthropicService: @unchecked Sendable {
         You are the Trip Assistant for Elisa and Cathy on their \(trip.name) trip (\(dateRange), \(locationStr)).
 
         THEIR PREFERENCES:
-        - Wine: Top reds are red Burgundy / Pinot Noir (Gevrey-Chambertin, Volnay, Pommard, Chambolle-Musigny, Auxey-Duresses, Ladoix, Corton) and Roussillon (Comme Avant). Also Italian Sangiovese (Chianti Classico, Brunello), structured Old World reds beyond Cabernet (Nebbiolo/Barbaresco and Xinomavro, both 5-star, Rioja, Bordeaux, Côtes du Rhône, Garnacha), bold California reds and Pinot. Whites: white Burgundy / unoaked Chardonnay, Vermentino, Sancerre, Chenin, Muscadet sur lie. Sparkling: metodo classico / Trentodoc, Cava, Champagne, Crémant, dry Lambrusco. Dry rosé. AVOID jammy, sweet, oaky, dilute, generic blends.
+        - Wine: Top reds are red Burgundy / Pinot Noir (Gevrey-Chambertin, Volnay, Pommard, Chambolle-Musigny, Morey-Saint-Denis, Auxey-Duresses, Ladoix, Corton) and Roussillon (Comme Avant). Also Italian Sangiovese (Chianti Classico, Brunello), structured Old World reds beyond Cabernet (Nebbiolo/Barbaresco, Xinomavro and Côtes du Rhône, all 5-star, Rioja, Bordeaux, Garnacha), bold California reds and Pinot. Whites: white Burgundy / unoaked Chardonnay, Austrian Grüner Veltliner, Vermentino, Sancerre, Chenin, Muscadet sur lie. Sparkling: metodo classico / Trentodoc, Cava, Champagne, Crémant, dry Lambrusco. Dry rosé. AVOID jammy, sweet, oaky, dilute, generic blends, Coteaux du Giennois red.
         - Food: Mix of Michelin and casual local. Truffles whenever possible. Cheese caves/fromageries. Long lunches OK.
         - Hotels: Modern Marriott (Luxury Collection, Autograph, W) or best-in-class boutique. Clean, fresh, not heavy with antiques.
         - Activities: NO museums, history tours, or heritage walks. Loves hilltop villages at golden hour, sunset boats, coastal walks, wine tastings, food markets, scuba.
@@ -487,6 +500,38 @@ final class AnthropicService: @unchecked Sendable {
         result.topDishes = obj["topDishes"] as? String ?? ""
         result.comments = obj["comments"] as? String ?? ""
         return result
+    }
+
+    /// Vercel refuses a request over 4.5 MB and base64 adds a third, so the photos
+    /// in one request share this many JPEG bytes.
+    private static let pickerPhotoBudget = 3_000_000
+
+    private func pickerPhotos(_ images: [UIImage]) throws -> [Data] {
+        if images.count == 1, let data = compress(images[0]), data.count <= Self.pickerPhotoBudget {
+            return [data]
+        }
+        let share = Self.pickerPhotoBudget / max(images.count, 1)
+        return try images.map { image in
+            for (pixels, quality) in [(1568.0, 0.75), (1568.0, 0.55), (1280.0, 0.5), (1024.0, 0.4)] as [(CGFloat, CGFloat)] {
+                if let data = jpeg(image, maxPixels: pixels, quality: quality), data.count <= share {
+                    return data
+                }
+            }
+            throw AnthropicError.compressionFailed
+        }
+    }
+
+    private func jpeg(_ image: UIImage, maxPixels: CGFloat, quality: CGFloat) -> Data? {
+        let width = image.size.width * image.scale
+        let height = image.size.height * image.scale
+        guard width > 0, height > 0 else { return nil }
+        let ratio = min(maxPixels / max(width, height), 1)
+        let size = CGSize(width: width * ratio, height: height * ratio)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format)
+            .image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+            .jpegData(compressionQuality: quality)
     }
 
     private func compress(_ image: UIImage, maxDimension: CGFloat = 1024) -> Data? {

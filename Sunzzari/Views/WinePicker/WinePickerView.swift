@@ -6,10 +6,15 @@ struct WinePickerView: View {
 
     // MARK: - State
 
-    private enum PickerStep { case landing, preview, loading, result, reading, tried }
+    private enum PickerStep { case landing, adding, preview, loading, result, reading, tried }
 
     @State private var step: PickerStep = .landing
-    @State private var selectedImage: UIImage?
+    private struct Photo: Identifiable {
+        let id = UUID()
+        let image: UIImage
+    }
+    private static let maxPhotos = 5
+    @State private var photos: [Photo] = []
     @State private var resultText: String = ""
     @State private var errorMessage: String?
 
@@ -19,13 +24,13 @@ struct WinePickerView: View {
     @FocusState private var notesFocused: Bool
 
     // "Log one I tried": every wine read off the photo. nil until asked for, then kept
-    // for this photo so going back and forth does not pay for a second read.
+    // for these photos so going back and forth does not pay for a second read.
     @State private var seenWines: [AnthropicService.WineAutofill]?
     @State private var wineToLog: AnthropicService.WineAutofill?
     @State private var loggedIDs: Set<UUID> = []
 
     // Photo library
-    @State private var selectedItem: PhotosPickerItem?
+    @State private var selectedItems: [PhotosPickerItem] = []
     // Camera sheet
     @State private var showCamera = false
     @State private var cameraImage: UIImage?
@@ -40,6 +45,7 @@ struct WinePickerView: View {
                 Group {
                     switch step {
                     case .landing:  landingView
+                    case .adding:   loadingView
                     case .preview:  previewView
                     case .loading:  loadingView
                     case .result:   resultView
@@ -76,18 +82,13 @@ struct WinePickerView: View {
         }
         .onChange(of: cameraImage) { _, newImage in
             guard let img = newImage else { return }
-            selectedImage = img
             cameraImage = nil
-            step = .preview
+            add([img])
         }
-        .onChange(of: selectedItem) { _, newItem in
-            Task {
-                if let data = try? await newItem?.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
-                    selectedImage = image
-                    step = .preview
-                }
-            }
+        .onChange(of: selectedItems) { _, items in
+            guard !items.isEmpty else { return }
+            selectedItems = []
+            Task { await load(items) }
         }
     }
 
@@ -125,11 +126,11 @@ struct WinePickerView: View {
                         }
                     }
 
-                    PhotosPicker(selection: $selectedItem, matching: .images) {
+                    libraryPicker {
                         photoButton(
                             icon: "photo.on.rectangle",
                             title: "Choose from Library",
-                            subtitle: "Pick an existing photo"
+                            subtitle: "Up to \(Self.maxPhotos) photos"
                         )
                     }
                 }
@@ -143,8 +144,10 @@ struct WinePickerView: View {
     private var previewView: some View {
         ScrollView {
             VStack(spacing: 24) {
-                if let image = selectedImage {
-                    Image(uiImage: image)
+                if photos.count > 1 {
+                    photoStrip
+                } else if let photo = photos.first {
+                    Image(uiImage: photo.image)
                         .resizable()
                         .scaledToFill()
                         // minWidth 0: a wide photo otherwise stretches the whole column past the screen edges
@@ -152,7 +155,21 @@ struct WinePickerView: View {
                         .frame(height: 280)
                         .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .contentShape(Rectangle())
                         .onTapGesture { notesFocused = false }
+                }
+
+                if photos.count < Self.maxPhotos {
+                    HStack(spacing: 12) {
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            Button { showCamera = true } label: {
+                                addPhotoLabel(icon: "camera.fill", title: "Take another")
+                            }
+                        }
+                        libraryPicker {
+                            addPhotoLabel(icon: "photo.on.rectangle", title: "Add from library")
+                        }
+                    }
                 }
 
                 // Optional request for this pick
@@ -189,12 +206,11 @@ struct WinePickerView: View {
 
                 // Secondary: change photo
                 Button {
-                    selectedImage = nil
-                    selectedItem = nil
+                    photos = []
                     seenWines = nil
                     step = .landing
                 } label: {
-                    Text("Choose a different photo")
+                    Text("Start over")
                         .font(.system(.subheadline, design: .serif))
                         .foregroundStyle(Color.sunSecondary)
                 }
@@ -213,7 +229,7 @@ struct WinePickerView: View {
                 .scaleEffect(1.6)
                 .tint(Color.sunAccent)
 
-            Text(step == .reading ? "Reading the wines in your photo…" : "Asking our sommelier…")
+            Text(loadingText)
                 .font(.system(.subheadline, design: .serif))
                 .foregroundStyle(Color.sunSecondary)
         }
@@ -268,8 +284,7 @@ struct WinePickerView: View {
                     }
 
                     Button {
-                        selectedImage = nil
-                        selectedItem = nil
+                        photos = []
                         seenWines = nil
                         resultText = ""
                         step = .landing
@@ -325,7 +340,7 @@ struct WinePickerView: View {
 
                 let wines = seenWines ?? []
                 if wines.isEmpty {
-                    Text("No wines could be read from this photo. Try a closer, sharper photo.")
+                    Text("No wines could be read. Try a closer, sharper photo.")
                         .font(.system(.subheadline, design: .serif))
                         .foregroundStyle(Color.sunSecondary)
                         .multilineTextAlignment(.center)
@@ -397,6 +412,66 @@ struct WinePickerView: View {
 
     // MARK: - Helpers
 
+    private var loadingText: String {
+        switch step {
+        case .adding:  return "Adding your photos…"
+        case .reading: return photos.count == 1 ? "Reading the wines in your photo…" : "Reading the wines in your photos…"
+        default:       return "Asking our sommelier…"
+        }
+    }
+
+    private var photoStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(photos) { photo in
+                    Image(uiImage: photo.image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 150, height: 200)
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                        .contentShape(Rectangle())
+                        .onTapGesture { notesFocused = false }
+                        .overlay(alignment: .topTrailing) {
+                            Button {
+                                photos.removeAll { $0.id == photo.id }
+                                seenWines = nil
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 24))
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(Color.sunText, Color.sunBackground.opacity(0.8))
+                                    .frame(width: 44, height: 44)
+                            }
+                            .accessibilityLabel("Remove photo")
+                        }
+                }
+            }
+        }
+    }
+
+    private func libraryPicker<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+        PhotosPicker(
+            selection: $selectedItems,
+            maxSelectionCount: Self.maxPhotos - photos.count,
+            selectionBehavior: .ordered,
+            matching: .images,
+            label: label
+        )
+    }
+
+    private func addPhotoLabel(icon: String, title: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+            Text(title)
+        }
+        .font(.system(size: 15, design: .serif))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(Color.sunSurface)
+        .foregroundStyle(Color.sunAccent)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
     @ViewBuilder
     private func photoButton(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: 16) {
@@ -428,12 +503,36 @@ struct WinePickerView: View {
 
     // MARK: - Actions
 
+    private func add(_ images: [UIImage]) {
+        guard !images.isEmpty else { return }
+        photos += images.prefix(Self.maxPhotos - photos.count).map { Photo(image: $0) }
+        seenWines = nil
+        step = .preview
+    }
+
+    private func load(_ items: [PhotosPickerItem]) async {
+        let previous = step
+        step = .adding
+        var images: [UIImage] = []
+        for item in items {
+            if let data = try? await item.loadTransferable(type: Data.self),
+               let image = UIImage(data: data) {
+                images.append(image)
+            }
+        }
+        if images.isEmpty { step = previous } else { add(images) }
+        let failed = items.count - images.count
+        if failed > 0 {
+            errorMessage = failed == 1 ? "One photo could not be opened." : "\(failed) photos could not be opened."
+        }
+    }
+
     private func analyze() async {
-        guard let image = selectedImage else { return }
+        guard !photos.isEmpty else { return }
         notesFocused = false
         step = .loading
         do {
-            let text = try await AnthropicService.shared.analyzeWineImage(image, notes: notes)
+            let text = try await AnthropicService.shared.analyzeWineImages(photos.map(\.image), notes: notes)
             resultText = text
             step = .result
         } catch {
@@ -443,14 +542,14 @@ struct WinePickerView: View {
     }
 
     private func readWines() async {
-        guard let image = selectedImage else { return }
+        guard !photos.isEmpty else { return }
         if seenWines != nil {
             step = .tried
             return
         }
         step = .reading
         do {
-            seenWines = try await AnthropicService.shared.listWines(in: image)
+            seenWines = try await AnthropicService.shared.listWines(in: photos.map(\.image))
             step = .tried
         } catch {
             step = .result
