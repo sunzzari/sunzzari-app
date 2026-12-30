@@ -4,6 +4,12 @@ Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md]
 
 ## 2026-12-30
 
+**Wine picker: 7 wines from Heunisch & Erben added to the taste profile**
+
+- The wine picker and the Trip Assistant now know all 76 logged wines.
+- Added: Wachau Riesling and Austrian St. Laurent, both 5 stars. Grüner Veltliner now has three 5-star bottles.
+- Added to the avoid list: Gelber Muskateller and one Grüner Veltliner (Wess Ried Kögl), both 2 stars.
+
 **Copy on a trip place copies the place**
 
 Elisa: "the "copy" function is broken on both for the map entries".
