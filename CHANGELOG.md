@@ -2,6 +2,16 @@
 
 Newest entries at the top. Every push to `main` adds one - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## 2026-12-30
+
+**Trip screen: the Up next card is gone**
+
+Elisa: "i dont like the up next in either app", then "Remove Up next".
+
+- Today's day on the trip screen no longer opens with the gold "Up next" card. The day starts with Still needs booking, Sleeping, then the day list, as every other day does.
+- The place it showed is still in the day list at its time.
+- The Travel widget is unchanged: it still shows the next stop in gold. The trip list still labels the next trip "UP NEXT".
+
 ## 2026-12-29
 
 **Trip screen: look up a place that is not on the trip, and hide places already visited**

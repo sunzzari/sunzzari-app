@@ -41,7 +41,7 @@ nonisolated enum TravelTimeline {
                 return .trip(trip, day: nil, next: nil, later: [])
             }
             let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
-            // Same rule as the trip screen's Up next: the first clock time still ahead.
+            // The first clock time still ahead.
             let ahead = day.stops.filter { $0.minute >= minute || $0.minute < 0 }
             let next = ahead.first { $0.exact } ?? ahead.first { $0.minute >= 0 && $0.minute < noTime }
             return .trip(trip, day: day, next: next, later: ahead.filter { $0 != next })

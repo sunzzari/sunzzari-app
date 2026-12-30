@@ -128,7 +128,6 @@ struct TripTodayView: View {
 
     /// Resolved in the TRIP's timezone, never the phone's.
     private var tripToday: String { TripDayPlanner.today(in: trip.timeZoneID) }
-    private var isToday: Bool { day?.dateString == tripToday }
 
     private var legs: [String] {
         Array(Set(items.map(\.legCity).filter { !$0.isEmpty })).sorted()
@@ -343,7 +342,6 @@ struct TripTodayView: View {
 
                     if let day {
                         dayHeader(day)
-                        if isToday, let next = upNext(in: day) { upNextCard(next) }
                         let pending = day.needsBooking.filter { !isHiddenVisited($0) }
                         if !pending.isEmpty { needsBookingCard(pending) }
                         if let hotel = day.hotel, !isHiddenVisited(hotel) { sleepingCard(hotel) }
@@ -659,50 +657,6 @@ struct TripTodayView: View {
                 .font(.system(.caption, design: .serif))
                 .foregroundStyle(Color.sunSecondary)
         }
-    }
-
-    /// The next thing with a real clock time still ahead of us. Only shown on
-    /// today, and only when an exact time exists - a rough "afternoon" is not
-    /// precise enough to promise something is next.
-    private func upNext(in day: TripDayPlanner.DayPlan) -> TripDayPlanner.PlannedItem? {
-        let now = Calendar.current.component(.hour, from: Date()) * 60
-            + Calendar.current.component(.minute, from: Date())
-        return day.timeline.first { !isHiddenVisited($0.item) && $0.time.exact && $0.time.sortKey >= now }
-    }
-
-    private func upNextCard(_ planned: TripDayPlanner.PlannedItem) -> some View {
-        Button { select(planned.item) } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Up next")
-                    .font(.system(size: 10, weight: .semibold, design: .serif))
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.sunAccent)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if let label = planned.time.label {
-                        Text(label)
-                            .font(.system(size: 16, weight: .bold, design: .serif))
-                            .foregroundStyle(Color.sunText)
-                            .monospacedDigit()
-                    }
-                    Text(planned.item.name)
-                        .font(.system(size: 18, weight: .bold, design: .serif))
-                        .foregroundStyle(Color.sunText)
-                        .multilineTextAlignment(.leading)
-                }
-                if let line = locationLine(planned.item) {
-                    Text(line)
-                        .font(.system(.caption, design: .serif))
-                        .foregroundStyle(Color.sunSecondary)
-                }
-                directionsButton(planned.item)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(Color.sunAccent.opacity(0.12))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.sunAccent.opacity(0.3), lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-        }
-        .buttonStyle(.plain)
     }
 
     private func needsBookingCard(_ pending: [TripItem]) -> some View {
@@ -1454,13 +1408,6 @@ struct TripTodayView: View {
     }
 
     // MARK: - Shared bits
-
-    private func locationLine(_ item: TripItem) -> String? {
-        if !item.address.isEmpty { return item.address }
-        let parts = [item.type?.rawValue, item.venue.isEmpty || item.venue == item.name ? nil : item.venue]
-        let line = parts.compactMap { $0 }.joined(separator: " - ")
-        return line.isEmpty ? nil : line
-    }
 
     /// Directions work offline: Apple Maps takes the handoff and the address or
     /// coordinate is already on the device.
